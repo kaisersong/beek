@@ -20,26 +20,43 @@ permissions:
   contents: read
 jobs:
   windows:
-    runs-on: windows-2025
-    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2025
+            target: x86_64-pc-windows-msvc
+          - arch: arm64
+            runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      BEEK_WINDOWS_TARGET: ${{ matrix.target }}
+      BEEK_WINDOWS_ARCH: ${{ matrix.arch }}
     defaults:
       run:
         shell: pwsh
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
+        if: matrix.arch == 'x64'
         with:
           python-version: '3.12'
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.99.1
           components: rustfmt
+          targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
       - name: Locate FXC and signature tool
         run: |
           $sdk=Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
           foreach($tool in @('fxc.exe','signtool.exe')){
-            $file=Get-ChildItem $sdk -Recurse -Filter $tool | Where-Object {$_.Directory.Name -eq 'x64'} | Sort-Object FullName -Descending | Select-Object -First 1
+            $file=Get-ChildItem $sdk -Recurse -Filter $tool | Where-Object { $_.Directory.Name -in @($env:BEEK_WINDOWS_ARCH, 'x64') } |
+              Sort-Object @{Expression={ $_.Directory.Name -eq $env:BEEK_WINDOWS_ARCH }; Descending=$true},
+                @{Expression='FullName'; Descending=$true} | Select-Object -First 1
             if(-not $file){throw "$tool missing"}
             if($tool -eq 'fxc.exe'){"GPUI_FXC_PATH=$($file.FullName)" >> $env:GITHUB_ENV}else{"BEEK_SIGNTOOL=$($file.FullName)" >> $env:GITHUB_ENV}
           }
@@ -47,14 +64,14 @@ jobs:
         run: |
           cargo fmt --all -- --check
           if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
-          cargo test --locked --all-targets
+          cargo test --locked --all-targets --target $env:BEEK_WINDOWS_TARGET
           if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
           python -m unittest discover -s tests/windows -p "test_*.py"
           if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
           python -m unittest discover -s tests/translation -p "test_*.py"
           if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
       - name: Locked shipping binaries
-        run: cargo build --locked --release --bin beek --bin beek-selection-host
+        run: cargo build --locked --release --target $env:BEEK_WINDOWS_TARGET --bin beek --bin beek-selection-host
       - name: Install verified packaging tool inside runner temporary directory
         run: |
           $file=Join-Path $env:RUNNER_TEMP 'innosetup-6.7.3.exe'
@@ -83,18 +100,34 @@ jobs:
           }finally{Remove-Item $pfx -Force -ErrorAction SilentlyContinue}
       - name: Package exact pair
         run: |
-          $options=@{Iscc=$env:BEEK_ISCC}
+          $options=@{
+            Iscc=$env:BEEK_ISCC
+            Architecture=$env:BEEK_WINDOWS_ARCH
+            TargetDirectory="target/$env:BEEK_WINDOWS_TARGET/release"
+          }
           if('${{ inputs.formal }}' -ne 'true'){$options.PublicPreview=$true}
           if('${{ inputs.formal }}' -eq 'true'){$options.Formal=$true;$options.PublisherThumbprint=$env:BEEK_SIGNER;$options.SignTool=$env:BEEK_SIGNTOOL}
           ./scripts/windows/package.ps1 @options
+      - name: Smoke-test the installer and installed executable pair
+        run: |
+          $installDir=Join-Path $env:RUNNER_TEMP 'beek-install-smoke'
+          $setup=Get-ChildItem 'dist/windows/*-setup.exe'
+          $process=Start-Process $setup.FullName -ArgumentList @(
+            '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', ('/DIR="'+$installDir+'"')
+          ) -PassThru -Wait
+          if($process.ExitCode -ne 0){throw "BeeK installer failed: $($process.ExitCode)"}
+          $app=Get-ChildItem (Join-Path $installDir 'versions') -Recurse -Filter 'beek.exe'
+          if(@($app).Count -ne 1){throw 'Expected one installed BeeK executable'}
+          $process=Start-Process $app.FullName -ArgumentList '--verify-pair' -PassThru -Wait
+          if($process.ExitCode -ne 0){throw 'Installed BeeK and selection helper did not pair'}
       - uses: actions/upload-artifact@v4
         with:
-          name: BeeK-Windows-packages
+          name: BeeK-Windows-${{ matrix.arch }}-packages
           path: |
             dist/windows/*.zip
             dist/windows/*setup.exe
             dist/windows/*.sha256
-            dist/windows/windows-signatures.json
+            dist/windows/windows-*-signatures.json
           if-no-files-found: error
       - name: Remove runner signing identity
         if: always()

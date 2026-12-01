@@ -259,7 +259,7 @@ jobs:
           pattern: BeeK-*
           path: dist/aggregate
           merge-multiple: true
-      - name: Validate both platforms and checksums
+      - name: Validate platform assets and checksums
         env:
           SIGN_WINDOWS: ${{ inputs.sign_windows == true || vars.WINDOWS_SIGN_RELEASES == 'true' }}
         run: |
@@ -273,9 +273,11 @@ jobs:
           fi
           cd dist/aggregate
           cmp "BeeK-v$V.dmg" BeeK.dmg
-          cp "BeeK-v$V-windows-x64-setup.exe" BeeK-windows-x64-setup.exe
-          cp "BeeK-v$V-windows-x64.zip" BeeK-windows-x64.zip
-          sha256sum BeeK.dmg BeeK-windows-x64-setup.exe BeeK-windows-x64.zip > SHA256SUMS.txt
+          for arch in x64 arm64; do
+            cp "BeeK-v$V-windows-$arch-setup.exe" "BeeK-windows-$arch-setup.exe"
+            cp "BeeK-v$V-windows-$arch.zip" "BeeK-windows-$arch.zip"
+          done
+          sha256sum BeeK.dmg BeeK-windows-{x64,arm64}{-setup.exe,.zip} > SHA256SUMS.txt
           echo "TAG=v$V" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
         with:

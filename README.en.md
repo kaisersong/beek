@@ -2,7 +2,7 @@
 
 Select text. Click the bee. Understand more.
 
-A lightweight selection translator for macOS and Windows 11 x64.
+A lightweight selection translator for macOS and Windows 11 (x64 and ARM64).
 
 Built with **Rust + GPUI**. Rust handles text selection, translation and background work; GPUI renders the bee button and translation cards, with native platform APIs providing system integration.
 
@@ -10,7 +10,7 @@ Built with **Rust + GPUI**. Rust handles text selection, translation and backgro
 
 [![Latest release](https://img.shields.io/github/v/release/kaisersong/beek)](https://github.com/kaisersong/beek/releases/latest)
 
-**[Download for macOS](https://github.com/kaisersong/beek/releases/latest/download/BeeK.dmg)** · **[Windows installer](https://github.com/kaisersong/beek/releases/latest/download/BeeK-windows-x64-setup.exe)** · [Windows portable ZIP](https://github.com/kaisersong/beek/releases/latest/download/BeeK-windows-x64.zip) · [All releases](https://github.com/kaisersong/beek/releases)
+**[Download for macOS](https://github.com/kaisersong/beek/releases/latest/download/BeeK.dmg)** · **[Windows x64 installer](https://github.com/kaisersong/beek/releases/latest/download/BeeK-windows-x64-setup.exe)** · **[Windows ARM64 installer](https://github.com/kaisersong/beek/releases/latest/download/BeeK-windows-arm64-setup.exe)** · [All releases](https://github.com/kaisersong/beek/releases)
 
 Quick links: [Install](#install) · [Permissions](#permissions-macos) · [FAQ](#faq)
 
@@ -20,7 +20,7 @@ Quick links: [Install](#install) · [Permissions](#permissions-macos) · [FAQ](#
 
 **1.1.4 update:** Windows update checks use the public release page without depending on the anonymous GitHub API. Unclicked bee buttons hide after five seconds on both platforms. On macOS, CloudHub selections use the app's own Copy command to avoid missing or shifted characters, then restore the clipboard. [Release notes](RELEASE_NOTES.md). Download availability and build status are shown in [Releases](https://github.com/kaisersong/beek/releases) and [Actions](https://github.com/kaisersong/beek/actions).
 
-| Feature | macOS | Windows 11 x64 |
+| Feature | macOS | Windows 11 (x64 and ARM64) |
 | --- | --- | --- |
 | Select text → click the bee → translate | Available | Available |
 | Doubao translation and word explanations | Available | Available |
@@ -46,9 +46,9 @@ Optional verification: every asset ships a `.sha256` file — run `shasum -a 256
 
 If macOS blocks the app, see the [FAQ](#faq).
 
-### Windows 11 x64 (3 steps)
+### Windows 11 (3 steps)
 
-1. **Download** the [installer](https://github.com/kaisersong/beek/releases/latest/download/BeeK-windows-x64-setup.exe) or the [portable ZIP](https://github.com/kaisersong/beek/releases/latest/download/BeeK-windows-x64.zip). Windows builds are unsigned public previews; verify the published SHA256 first if you like.
+1. **Download** the packages for your system type under Settings → System → About. x64: [Installer](https://github.com/kaisersong/beek/releases/latest/download/BeeK-windows-x64-setup.exe) / [Portable ZIP](https://github.com/kaisersong/beek/releases/latest/download/BeeK-windows-x64.zip). ARM64: [Installer](https://github.com/kaisersong/beek/releases/latest/download/BeeK-windows-arm64-setup.exe) / [Portable ZIP](https://github.com/kaisersong/beek/releases/latest/download/BeeK-windows-arm64.zip). Windows builds are unsigned public previews; verify the published SHA256 first if you like.
 2. **Install:** run the installer, or extract the **whole** ZIP and keep `beek.exe` together with its matching `beek-selection-host.exe` — the pair is verified at startup, so never mix files from different builds.
 3. **First run:** SmartScreen / unknown-publisher prompts may appear — click **More info → Run anyway**. Then open BeeK from the Start menu.
 

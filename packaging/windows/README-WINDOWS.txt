@@ -1,5 +1,6 @@
-BeeK for Windows 11 x64
+BeeK for Windows 11 (x64 and ARM64)
 
+Use the package that matches the system type shown in Settings > System > About.
 Run beek.exe together with the matching beek-selection-host.exe. The pair is
 verified at startup; do not mix files from different builds. Rust and Visual
 Studio are not needed at runtime. The MSVC CRT is statically linked.

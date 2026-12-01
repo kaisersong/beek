@@ -2,7 +2,7 @@
 
 世界很大，理解很轻。
 
-在其他应用里选中文字，点一下小蜜蜂，译文就在身边。支持 macOS 和 Windows 11 x64。
+在其他应用里选中文字，点一下小蜜蜂，译文就在身边。支持 macOS 和 Windows 11（x64 和 ARM64）。
 
 BeeK 使用 **Rust + GPUI** 开发：Rust 实现取词、翻译与后台逻辑，GPUI 绘制蜜蜂按钮和翻译卡片，并通过各平台原生 API 接入系统功能。
 
@@ -10,7 +10,7 @@ BeeK 使用 **Rust + GPUI** 开发：Rust 实现取词、翻译与后台逻辑�
 
 [![最新版本](https://img.shields.io/github/v/release/kaisersong/beek?label=%E6%9C%80%E6%96%B0%E7%89%88)](https://github.com/kaisersong/beek/releases/latest)
 
-**[下载 macOS 版](https://github.com/kaisersong/beek/releases/latest/download/BeeK.dmg)** · **[下载 Windows 安装包](https://github.com/kaisersong/beek/releases/latest/download/BeeK-windows-x64-setup.exe)** · [Windows 便携版](https://github.com/kaisersong/beek/releases/latest/download/BeeK-windows-x64.zip) · [所有版本](https://github.com/kaisersong/beek/releases)
+**[下载 macOS 版](https://github.com/kaisersong/beek/releases/latest/download/BeeK.dmg)** · **[Windows x64 安装包](https://github.com/kaisersong/beek/releases/latest/download/BeeK-windows-x64-setup.exe)** · **[Windows ARM64 安装包](https://github.com/kaisersong/beek/releases/latest/download/BeeK-windows-arm64-setup.exe)** · [所有版本](https://github.com/kaisersong/beek/releases)
 
 快速跳转：[安装](#安装) · [授予权限](#授予权限macos) · [获取 API Key](#获取-api-key) · [常见问题](#常见问题)
 
@@ -20,7 +20,7 @@ BeeK 使用 **Rust + GPUI** 开发：Rust 实现取词、翻译与后台逻辑�
 
 **1.1.4 更新**：Windows 更新检查改用公开发布入口，移除对 GitHub 匿名 API 的依赖；两平台的蜜蜂按钮未点击时，显示 5 秒后自动隐藏；macOS 修复云之家选区漏字、错位的问题，通过应用自身拷贝读取完整选区并还原剪贴板。[查看更新说明](RELEASE_NOTES.md)。下载产物与构建状态以 [Releases](https://github.com/kaisersong/beek/releases) 和 [Actions](https://github.com/kaisersong/beek/actions) 为准。
 
-| 功能 | macOS | Windows 11 x64 |
+| 功能 | macOS | Windows 11（x64 和 ARM64） |
 | --- | --- | --- |
 | 选中文字 → 点击蜜蜂 → 翻译 | 支持 | 支持 |
 | 豆包翻译、单词详解 | 支持 | 支持 |
@@ -65,9 +65,9 @@ Windows 的安装步骤与 SmartScreen 提示处理见下方[安装](#安装)；
 
 打不开或被系统拦截？见[常见问题](#常见问题)。
 
-### Windows 11 x64（三步）
+### Windows 11（三步）
 
-1. **下载**：[安装包](https://github.com/kaisersong/beek/releases/latest/download/BeeK-windows-x64-setup.exe) 或 [便携版 ZIP](https://github.com/kaisersong/beek/releases/latest/download/BeeK-windows-x64.zip)。当前为未签名公开预览，建议先核对 Release 里的 SHA256。
+1. **下载**：按「设置 → 系统 → 系统信息」里的系统类型选择。x64：[安装包](https://github.com/kaisersong/beek/releases/latest/download/BeeK-windows-x64-setup.exe) / [便携版 ZIP](https://github.com/kaisersong/beek/releases/latest/download/BeeK-windows-x64.zip)。ARM64：[安装包](https://github.com/kaisersong/beek/releases/latest/download/BeeK-windows-arm64-setup.exe) / [便携版 ZIP](https://github.com/kaisersong/beek/releases/latest/download/BeeK-windows-arm64.zip)。当前为未签名公开预览，建议先核对 Release 里的 SHA256。
 2. **安装**：安装包双击安装；便携版请**完整解压**，保留 `beek.exe` 同目录的 `beek-selection-host.exe`——两个文件必须来自同一版本，启动时会校验。
 3. **首次运行**：可能被 SmartScreen / 未知发布者提示拦截，点 **「更多信息」→「仍要运行」**。安装后从开始菜单打开 BeeK。
 

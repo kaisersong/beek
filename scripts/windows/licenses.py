@@ -2,9 +2,9 @@
 """Collect license declarations and shipped license texts from the locked crates."""
 import argparse,json,subprocess
 from pathlib import Path
-p=argparse.ArgumentParser();p.add_argument('--out',type=Path,required=True);p.add_argument('--strict',action='store_true');p.add_argument('--missing-json',type=Path);args=p.parse_args()
+p=argparse.ArgumentParser();p.add_argument('--out',type=Path,required=True);p.add_argument('--target', choices=('x86_64-pc-windows-msvc', 'aarch64-pc-windows-msvc'), default='x86_64-pc-windows-msvc');p.add_argument('--strict',action='store_true');p.add_argument('--missing-json',type=Path);args=p.parse_args()
 root=Path(__file__).resolve().parents[2]
-metadata=json.loads(subprocess.check_output(['cargo','metadata','--locked','--format-version','1','--filter-platform','x86_64-pc-windows-msvc'],cwd=root))
+metadata=json.loads(subprocess.check_output(['cargo','metadata','--locked','--format-version','1','--filter-platform',args.target],cwd=root))
 nodes={n['id']:n for n in metadata['resolve']['nodes']};resolved=set();pending=[metadata['resolve']['root']]
 while pending:
  node=pending.pop()

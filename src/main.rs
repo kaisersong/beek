@@ -12,5 +12,5 @@ fn main() {
 
 #[cfg(not(any(windows, target_os = "macos")))]
 fn main() {
-    eprintln!("BeeK supports macOS and Windows 11 x64.");
+    eprintln!("BeeK supports macOS and Windows 11 (x64 and ARM64).");
 }

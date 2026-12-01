@@ -60,7 +60,13 @@ pub fn check_updates(manual: bool) -> bool {
     true
 }
 fn check_update() -> (String, bool) {
-    let result = crate::core::release::check_windows_update(env!("CARGO_PKG_VERSION"));
+    use crate::core::release::{check_windows_update, WindowsArch};
+    let arch = if cfg!(target_arch = "aarch64") {
+        WindowsArch::Arm64
+    } else {
+        WindowsArch::X64
+    };
+    let result = check_windows_update(env!("CARGO_PKG_VERSION"), arch);
     match result {
         Ok(None) => ("当前已是最新 Windows 版本".into(), false),
         Ok(Some(version)) => (

@@ -352,18 +352,20 @@ pub fn native_machine() -> Option<u16> {
     Some(native.0)
 }
 pub fn check_platform() -> std::result::Result<(), String> {
-    if native_machine()
-        != Some(windows::Win32::System::SystemInformation::IMAGE_FILE_MACHINE_AMD64.0)
-    {
-        return Err("首版仅支持原生 Windows 11 x64，不支持 ARM64 仿真".into());
-    }
-    if !cfg!(target_arch = "x86_64") {
-        return Err("首版 BeeK 需要 Windows 11 x64".into());
+    use windows::Win32::System::SystemInformation::{
+        IMAGE_FILE_MACHINE_AMD64, IMAGE_FILE_MACHINE_ARM64, OSVERSIONINFOEXW,
+    };
+    let machine = match std::env::consts::ARCH {
+        "x86_64" => IMAGE_FILE_MACHINE_AMD64,
+        "aarch64" => IMAGE_FILE_MACHINE_ARM64,
+        _ => return Err("BeeK 支持 Windows 11 x64 和 ARM64".into()),
+    };
+    if native_machine() != Some(machine.0) {
+        return Err("请下载与 Windows 系统架构匹配的 BeeK 安装包（x64 或 ARM64）".into());
     }
     if token(unsafe { GetCurrentProcess() }).is_none_or(|t| t.elevated) {
         return Err("请以普通用户权限启动 BeeK，无需管理员权限".into());
     }
-    use windows::Win32::System::SystemInformation::OSVERSIONINFOEXW;
     #[link(name = "ntdll")]
     extern "system" {
         fn RtlGetVersion(info: *mut OSVERSIONINFOEXW) -> i32;
@@ -377,7 +379,7 @@ pub fn check_platform() -> std::result::Result<(), String> {
         || version.dwBuildNumber < 22000
         || version.wProductType != 1
     {
-        return Err("BeeK 首版需要 Windows 11 x64 桌面系统".into());
+        return Err("BeeK 需要 Windows 11 桌面系统（x64 或 ARM64）".into());
     }
     Ok(())
 }

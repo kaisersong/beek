@@ -10,6 +10,16 @@
 #ifndef OutputPath
   #error OutputPath required
 #endif
+#ifndef PackageArch
+  #define PackageArch "x64"
+#endif
+#if PackageArch == "arm64"
+  #define WindowsArch "arm64"
+#elif PackageArch == "x64"
+  #define WindowsArch "x64os"
+#else
+  #error Unsupported Windows architecture
+#endif
 #define AppGuid "{8E674477-64D4-4AF7-B0E6-C64A5A6748F3}"
 #define PayloadName AppVersion + "-" + BuildId
 [Setup]
@@ -21,13 +31,13 @@ AppPublisherURL=https://github.com/kaisersong/beek
 DefaultDirName={localappdata}\Programs\BeeK
 DefaultGroupName=BeeK
 PrivilegesRequired=lowest
-ArchitecturesAllowed=x64os
-ArchitecturesInstallIn64BitMode=x64os
+ArchitecturesAllowed={#WindowsArch}
+ArchitecturesInstallIn64BitMode={#WindowsArch}
 MinVersion=10.0.22000
 DisableProgramGroupPage=yes
 UninstallDisplayIcon={app}\versions\{#PayloadName}\beek.exe
 OutputDir={#OutputPath}
-OutputBaseFilename=BeeK-v{#AppVersion}-windows-x64-setup
+OutputBaseFilename=BeeK-v{#AppVersion}-windows-{#PackageArch}-setup
 Compression=lzma2
 SolidCompression=yes
 CloseApplications=yes
