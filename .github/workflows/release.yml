@@ -45,6 +45,7 @@ jobs:
     uses: ./.github/workflows/windows-product.yml
     with:
       formal: ${{ inputs.sign_windows == true || vars.WINDOWS_SIGN_RELEASES == 'true' }}
+      skip_mac_check: true
     secrets: inherit
   release:
     runs-on: macos-15

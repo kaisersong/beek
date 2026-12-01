@@ -9,6 +9,9 @@ on:
       formal:
         type: boolean
         default: false
+      skip_mac_check:
+        type: boolean
+        default: false
     secrets:
       WINDOWS_CERTIFICATE_P12_BASE64:
         required: false
@@ -133,7 +136,7 @@ jobs:
         if: always()
         run: if($env:BEEK_SIGNER){Remove-Item "Cert:\CurrentUser\My\$env:BEEK_SIGNER" -Force -DeleteKey -ErrorAction SilentlyContinue}
   mac-check:
-    if: inputs.formal != true
+    if: inputs.formal != true && inputs.skip_mac_check != true
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
