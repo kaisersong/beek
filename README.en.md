@@ -18,7 +18,7 @@ Quick links: [Install](#install) · [Permissions](#permissions-macos) · [FAQ](#
   <img src="resources/screenshots/onboarding-welcome-en.png" width="960" alt="BeeK macOS welcome screen, with a translation card preview and a Get started button.">
 </p>
 
-**1.1.4 update:** Windows update checks use the public release page without depending on the anonymous GitHub API. Unclicked bee buttons hide after five seconds on both platforms. On macOS, CloudHub selections use the app's own Copy command to avoid missing or shifted characters, then restore the clipboard. [Release notes](RELEASE_NOTES.md). Download availability and build status are shown in [Releases](https://github.com/kaisersong/beek/releases) and [Actions](https://github.com/kaisersong/beek/actions).
+**New in 1.1.8.** On macOS, pin a translation card and select a passage to copy. BeeK now ignores file and icon selections on both platforms. On Windows, scripts can start BeeK and check its status. [Release notes](RELEASE_NOTES.md)
 
 | Feature | macOS | Windows 11 (x64 and ARM64) |
 | --- | --- | --- |
@@ -32,7 +32,11 @@ Quick links: [Install](#install) · [Permissions](#permissions-macos) · [FAQ](#
 
 An unclicked bee button hides after five seconds. A new selection starts a fresh timer, and hiding the button preserves any existing translation card.
 
-Only AI dictionary results separate a complete pronunciation line into the header. Missing pronunciation has no placeholder, and ordinary translations keep their first line. Loading, errors and blank results do not overwrite the clipboard. You can copy text already received during streaming; dictionary copies include the source word and any available pronunciation. Speech reads the original word.
+On macOS, drag to select a passage in the card, then press ⌘C or click the copy button. With no text selected, the button copies the whole result, including the headword and available pronunciation for dictionary entries. You can copy text as it streams in. Loading, errors and blank results leave the clipboard untouched.
+
+Dictionary results move a complete pronunciation line into the header. The speaker button reads the original word. Other translations keep their first line.
+
+Drag the handle at the top to move the card. Click the pin at the bottom right to keep it visible while working in another app. Click the pin again to restore click-outside dismissal. Each new translation starts unpinned.
 
 ## Install
 
@@ -44,6 +48,8 @@ Only AI dictionary results separate a complete pronunciation line into the heade
 
 Optional verification: every asset ships a `.sha256` file — run `shasum -a 256 -c BeeK-v<version>.dmg.sha256`. The versioned ZIP next to the dmg is for the built-in updater, not for manual installation.
 
+To launch the installed app from Terminal, run `open -a BeeK`.
+
 If macOS blocks the app, see the [FAQ](#faq).
 
 ### Windows 11 (3 steps)
@@ -51,6 +57,8 @@ If macOS blocks the app, see the [FAQ](#faq).
 1. **Download** the packages for your system type under Settings → System → About. x64: [Installer](https://github.com/kaisersong/beek/releases/latest/download/BeeK-windows-x64-setup.exe) / [Portable ZIP](https://github.com/kaisersong/beek/releases/latest/download/BeeK-windows-x64.zip). ARM64: [Installer](https://github.com/kaisersong/beek/releases/latest/download/BeeK-windows-arm64-setup.exe) / [Portable ZIP](https://github.com/kaisersong/beek/releases/latest/download/BeeK-windows-arm64.zip). Windows builds are unsigned public previews; verify the published SHA256 first if you like.
 2. **Install:** run the installer, or extract the **whole** ZIP and keep `beek.exe` together with its matching `beek-selection-host.exe` — the pair is verified at startup, so never mix files from different builds.
 3. **First run:** SmartScreen / unknown-publisher prompts may appear — click **More info → Run anyway**. Then open BeeK from the Start menu.
+
+In PowerShell, switch to the installation's `bin` directory or the folder containing the portable `beek.exe`. Run `.\beekctl.cmd start` to launch BeeK or `.\beekctl.cmd status` to check its status. Both commands return JSON. Repeated starts return the existing PID. A service shell running as the logged-in user can launch BeeK on that user's desktop. Use `-SessionId` to choose between multiple desktops.
 
 Windows reads selections through system UI Automation and needs no macOS-style permission grants. Full mixed-DPI/multiple-monitor acceptance is still pending. See the [Windows usage guide](packaging/windows/README-WINDOWS.txt).
 

@@ -5,6 +5,18 @@ Run beek.exe together with the matching beek-selection-host.exe. The pair is
 verified at startup; do not mix files from different builds. Rust and Visual
 Studio are not needed at runtime. The MSVC CRT is statically linked.
 
+From PowerShell or cmd, run beekctl.cmd start or beekctl.cmd status. The installer
+places the command in the installation's bin directory. The portable ZIP puts it
+beside beek.exe. Use the full path or add that directory to your PATH.
+The launcher uses Windows PowerShell and requires permission to run local scripts.
+It returns one JSON object with state, pid, sessionId and started. Exit code 0
+means the command completed (status can report stopped). A launch error returns
+a nonzero exit code. Repeated start on a running instance returns its PID.
+From a service shell, run under the logged-in desktop user's account. If that
+account has multiple Explorer desktops, pass -SessionId followed by the number.
+A cold start in another session uses a temporary interactive task with a limited
+token. Status and repeated start do not create tasks.
+
 Select text in a supported application, then click the bee to translate. No text
 is sent before your click. Ctrl+Alt+T opens a local snapshot; press Enter to send.
 Copy monitoring and login startup are off by default. The tray's Read clipboard

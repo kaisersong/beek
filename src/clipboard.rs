@@ -55,20 +55,36 @@ fn pasteboard() -> id {
 pub fn read_string() -> Option<String> {
     let _pool = crate::macos_runtime::AutoreleasePool::new();
     unsafe {
-        let pb = pasteboard();
-        let v: id = msg_send![pb, stringForType: nsstr("public.utf8-plain-text")];
-        if v == nil {
-            return None;
+        selection_text(pasteboard())
+    }
+}
+
+unsafe fn selection_text(pb: id) -> Option<String> {
+    let types: id = msg_send![pb, types];
+    for file_type in ["public.file-url", "NSFilenamesPboardType", "com.apple.finder.node"] {
+        let present: cocoa::base::BOOL = msg_send![types, containsObject: nsstr(file_type)];
+        if present == cocoa::base::YES { return None; }
+    }
+    let v: id = msg_send![pb, stringForType: nsstr("public.utf8-plain-text")];
+    if v == nil { return None; }
+    Some(cstring(v))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn file_objects_with_text_are_skipped_but_filename_text_is_allowed() {
+        let _pool = crate::macos_runtime::AutoreleasePool::new();
+        unsafe {
+            let pb: id = msg_send![class!(NSPasteboard), pasteboardWithUniqueName];
+            let _: () = msg_send![pb, setString: nsstr("notes.txt") forType: nsstr("public.utf8-plain-text")];
+            assert_eq!(selection_text(pb).as_deref(), Some("notes.txt"));
+            let _: () = msg_send![pb, setString: nsstr("file:///tmp/notes.txt") forType: nsstr("public.file-url")];
+            assert_eq!(selection_text(pb), None);
+            let _: () = msg_send![pb, releaseGlobally];
         }
-        let ptr: *const std::os::raw::c_char = msg_send![v, UTF8String];
-        if ptr.is_null() {
-            return None;
-        }
-        Some(
-            std::ffi::CStr::from_ptr(ptr)
-                .to_string_lossy()
-                .into_owned(),
-        )
     }
 }
 

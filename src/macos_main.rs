@@ -12,6 +12,7 @@ use beek::core::localization;
 mod icons;
 mod menubar;
 mod mouse;
+mod popup_selection;
 mod macos_runtime;
 mod macos_display;
 mod translate;
@@ -21,6 +22,7 @@ mod update_ui;
 use ax::{is_url, SelBounds};
 use beek::core::mac_selection::{self, Anchor, AppCopyGate, PresentationGate, SelectionGate};
 use gpui::*;
+use gpui::prelude::FluentBuilder;
 use icons::IconKind;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -207,8 +209,8 @@ enum PopupContent {
 
 struct PopupView {
     content: PopupContent,
-    engine_label: &'static str,
-    cache_hit: bool,
+    pin: macos_display::PopupPin,
+    selection: popup_selection::BodySelection,
     /// Some(词) = 单词模式（词典式详解）：卡片顶部显示「词 + 读音 + 发音图标」
     word: Option<String>,
     /// true = 卡片贴窗口底部。弹窗放在选区上方时用，这样内容变长是向上长，不会压住选区
@@ -220,6 +222,10 @@ struct PopupView {
 }
 
 impl PopupView {
+    fn new(content: PopupContent, word: Option<String>, anchor_bottom: bool, win_h: f32) -> Self {
+        Self { content, word, anchor_bottom, win_h, copied: false, pin: Default::default(), selection: Default::default() }
+    }
+
     /// 卡片里要显示的正文
     fn body_text(&self) -> String {
         match &self.content {
@@ -253,6 +259,9 @@ impl PopupView {
             return None;
         }
         let (pron, body) = self.pron_and_body();
+        if body.starts_with(self.selection.text.as_ref()) {
+            if let Some(selected) = self.selection.selected() { return Some(selected.to_owned()); }
+        }
         Some(match (self.word.as_deref(), pron) {
             (Some(w), Some(p)) => format!("{}  {}\n{}", w, p, body),
             (Some(w), None) => format!("{}\n{}", w, body),
@@ -284,11 +293,41 @@ impl PopupView {
     }
 }
 
+fn pin_icon(pinned: bool) -> impl IntoElement {
+    canvas(|_, _, _| (), move |bounds, _, window, _| {
+        let p = |x, y| bounds.origin + point(px(x), px(y));
+        let mut path = PathBuilder::stroke(px(1.3));
+        path.move_to(p(8., 2.)); path.line_to(p(14., 8.));
+        path.line_to(p(12.5, 8.5)); path.line_to(p(10., 8.));
+        path.line_to(p(7.5, 11.5)); path.line_to(p(4.5, 8.5));
+        path.line_to(p(8., 6.)); path.line_to(p(7.5, 3.5)); path.close();
+        path.move_to(p(6., 10.)); path.line_to(p(2., 14.));
+        if let Ok(path) = path.build() {
+            window.paint_path(path, if pinned { rgb(0x795414) } else { rgb(0x858585) });
+        }
+    }).size(px(16.))
+}
+
 impl Render for PopupView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // 单词模式：正文里的「读音：…」那一行抽出来做成标题，不在正文里重复
         let (pron, shown) = self.pron_and_body();
-        let body = div()
+        self.selection.display(shown);
+        let text = StyledText::new(self.selection.text.clone()).with_highlights(
+            self.selection.selected().map(|_| (self.selection.range(), HighlightStyle {
+                background_color: Some(rgb(0xb9d9fc).into()), ..Default::default()
+            }))
+        );
+        let layout = text.layout().clone();
+        let index_at = move |pos| layout.index_for_position(pos).unwrap_or_else(|nearest| nearest);
+        let down_index = index_at.clone();
+        let up_index = index_at.clone();
+        let on_up = move |view: &mut PopupView, ev: &MouseUpEvent, _: &mut Window, cx: &mut Context<PopupView>| {
+            view.selection.extend(up_index(ev.position));
+            view.selection.finish();
+            cx.notify();
+        };
+        let body = div().id("beek-result-body")
             .text_size(px(POPUP_FONT_PT))
             .text_color(if matches!(self.content, PopupContent::Error(_)) {
                 rgb(0xcc3333)
@@ -297,7 +336,28 @@ impl Render for PopupView {
             } else {
                 rgb(0x1f1f1f)
             })
-            .child(shown);
+            .when(self.can_copy(), |el| el.focusable().key_context("BeeKResult")
+                .cursor(CursorStyle::IBeam)
+                .on_mouse_down(MouseButton::Left, cx.listener(move |view, ev: &MouseDownEvent, window, cx| {
+                    cx.activate(true);
+                    window.activate_window();
+                    view.selection.begin(down_index(ev.position), ev.click_count);
+                    cx.notify();
+                }))
+                .on_mouse_move(cx.listener(move |view, ev: &MouseMoveEvent, _, cx| {
+                    if ev.pressed_button == Some(MouseButton::Left) && view.selection.extend(index_at(ev.position)) {
+                        cx.notify();
+                    }
+                }))
+                .on_mouse_up(MouseButton::Left, cx.listener(on_up.clone()))
+                .on_mouse_up_out(MouseButton::Left, cx.listener(on_up))
+                .on_action(cx.listener(|view, _: &CopyPopupSelection, _, cx| {
+                    if view.selection.selected().is_some() { view.copy(cx); }
+                }))
+                .on_action(cx.listener(|view, _: &SelectPopupBody, _, cx| {
+                    view.selection.all(); cx.notify();
+                })))
+            .child(text);
 
         // 发音按钮：点一下用系统语音朗读这个词
         let on_speak = cx.listener(
@@ -367,12 +427,7 @@ impl Render for PopupView {
                     .justify_center()
                     .window_control_area(WindowControlArea::Drag)
                     .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap_1()
-                            .child(div().w(px(22.)).h(px(2.)).rounded(px(1.)).bg(rgb(0xcccccc)))
-                            .child(div().w(px(22.)).h(px(2.)).rounded(px(1.)).bg(rgb(0xcccccc))),
+                        div().w(px(16.)).h(px(2.)).rounded(px(1.)).bg(rgb(0xd0d0d0)),
                     ),
             )
             .children(header)
@@ -386,10 +441,10 @@ impl Render for PopupView {
                     .child(
                         div()
                             .text_xs()
-                            .text_color(rgb(0xbbbbbb))
-                            .child(format!("{} · {}{}", localization::tr(self.engine_label), if self.cache_hit {localization::tr("缓存 · ")}else{""},localization::tr("点外部关闭"))),
+                            .text_color(rgb(0x888888))
+                            .child("BeeK"),
                     )
-                    .child(
+                    .child(div().flex().items_center().gap(px(4.)).child(
                         // 复制按钮：两个叠起来的圆角方框 = 复制图标
                         div()
                             .id("beek-copy")
@@ -435,7 +490,12 @@ impl Render for PopupView {
                                             .rounded(px(2.)),
                                     ),
                             ),
-                    ),
+                    ).child(div().id("beek-pin").size(px(22.)).flex().items_center().justify_center()
+                        .rounded(px(5.)).cursor_pointer()
+                        .when(self.pin.is_pinned(), |s| s.bg(rgb(0xf6e8c5)))
+                        .hover(|s| s.bg(rgb(0xece7dc)))
+                        .on_click(cx.listener(|view, _, window, cx| { view.pin.toggle(window); cx.notify(); }))
+                        .child(pin_icon(self.pin.is_pinned())))),
             );
 
         // 放在选区上方时把卡片贴到窗口底部：窗口顶端固定，高度变大时卡片向上长
@@ -808,8 +868,6 @@ fn open_popup_window(
     content: PopupContent,
     b: SelBounds,
     word: Option<String>,
-    engine_label: &'static str,
-    cache_hit: bool,
 ) -> Option<(WindowHandle<PopupView>, PopupGeom)> {
     let screen = macos_display::screen_at(global_rect(b));
     let display_id = cx.update(|app| app.displays().into_iter().find(|d|u32::from(d.id())==screen.id).map(|d|d.id())).ok().flatten();
@@ -851,15 +909,7 @@ fn open_popup_window(
         },
         move |window, cx| {
             macos_display::position_window(window,x as f64,y as f64);
-            cx.new(|_cx| PopupView {
-                content,
-                engine_label,
-                cache_hit,
-                word,
-                anchor_bottom,
-                win_h,
-                copied: false,
-            })
+            cx.new(|_| PopupView::new(content, word, anchor_bottom, win_h))
         },
     )
     .ok()
@@ -1282,14 +1332,24 @@ fn spawn_ax_monitor(tx: mpsc::Sender<UiEvent>) {
             let context = (owner, unsafe { ax::focused_window_key(owner) });
             if observed_owner != Some(context) {
                 observed_owner = Some(context);
-                observed_bundle = appcopy::frontmost_bundle_id();
+                observed_bundle = appcopy::bundle_id_for_pid(owner);
                 app_copy_gate = AppCopyGate::default();
                 clip_selection = None;
             }
             let gesture = mac_selection::gesture_for_point(gesture,
                 if gesture { probe_point.and_then(|point| unsafe { ax::point_owner_pid(point) }) } else { None }, owner);
             if !gesture { pending_selection_check = None; }
-            let mut sel = unsafe { ax::ax_selection_for_pid(gesture, probe_point, Some(owner)) };
+            // File browsers can copy even a single selected icon as plain text.
+            // Never probe their trees, press Copy, or reuse a clipboard selection.
+            let (mut sel, allow_copy) = match observed_bundle.as_str() {
+                "com.apple.finder" => (unsafe { ax::finder_editor_selection(owner) }, false),
+                "com.apple.dock" => (None, false),
+                _ => (unsafe { ax::ax_selection_for_pid(gesture, probe_point, Some(owner)) }, true),
+            };
+            if !allow_copy {
+                clip_selection = None;
+                if let Some(at) = pending_selection_check.take() { handled_release = Some(at); }
+            }
             if appcopy::frontmost_pid() != Some(owner) { continue; }
             if unsafe { ax::focused_window_key(owner) } != context.1 { continue; }
             let allowed = gate.allows(context, press_seq, gesture, sel.as_ref().map(|s| s.text.as_str()));
@@ -1308,7 +1368,7 @@ fn spawn_ax_monitor(tx: mpsc::Sender<UiEvent>) {
                 let count = clipboard::change_count();
                 if count != last_clip_count {
                     last_clip_count = count;
-                    if !clipboard::is_self_inflicted(count) && config::load().copy_to_popup {
+                    if allow_copy && !clipboard::is_self_inflicted(count) && config::load().copy_to_popup {
                         // AX 已经拿到选区时，这次复制不再弹按钮。
                         // 为什么：这条兜底是为「AX 拿不到选区」的应用（Safari / Muse / Grok Bot）准备的；
                         // 在备忘录、Chrome、终端这些 AX 正常的应用里，选区的图标本来就会出现，
@@ -1868,6 +1928,8 @@ fn spawn_popup_cache_selftest(tx: mpsc::Sender<UiEvent>) {
 actions!(
     beek_menu,
     [
+        CopyPopupSelection,
+        SelectPopupBody,
         MenuOpenAbout,
         MenuOnboarding,
         MenuCheckUpdate,
@@ -1880,9 +1942,17 @@ actions!(
     ]
 );
 
+fn bind_popup_keys(cx: &mut App) {
+    cx.bind_keys([
+        KeyBinding::new("cmd-c", CopyPopupSelection, Some("BeeKResult")),
+        KeyBinding::new("cmd-a", SelectPopupBody, Some("BeeKResult")),
+    ]);
+}
+
 fn setup_app_menus(cx: &mut App, tx: mpsc::Sender<UiEvent>) {
     // ⌘Q：菜单项上的快捷键来自键位绑定（gpui 的菜单没有 keyEquivalent 字段）
     cx.bind_keys([KeyBinding::new("cmd-q", MenuQuit, None)]);
+    bind_popup_keys(cx);
 
     let intro_tx=tx.clone();
     cx.on_action(move |_: &MenuOnboarding,_cx| {let _=intro_tx.send(UiEvent::OpenOnboarding);});
@@ -1962,7 +2032,7 @@ fn display_selftest() {
                     let protected=visible_icon_rect().unwrap();
                     assert!((protected.x-actual.x).abs()<1. && (protected.y-actual.y).abs()<1.);
                     close_icon_window(cx,&mut icon);
-                    let (popup,g)=open_popup_window(cx,PopupContent::Result("公开测试译文。".repeat(12)),anchor,None,"测试",false).unwrap();
+                    let (popup,g)=open_popup_window(cx,PopupContent::Result("公开测试译文。".repeat(12)),anchor,None).unwrap();
                     let g=sync_popup_geometry(cx,&popup,g);
                     let actual=popup.update(cx,|_,w,_|macos_display::window_rect(w).unwrap()).unwrap();
                     assert!((actual.x-g.x as f64).abs()<1. && (actual.y-g.y as f64).abs()<1.,"popup frame mismatch: {actual:?}");
@@ -1986,7 +2056,7 @@ fn display_selftest() {
             icon.as_ref().unwrap().update(cx,|v,_,_|{v.loading=true;v.shown_at=Instant::now()-timeout;}).unwrap();
             expire_icon_window(cx,&mut icon,&mut gate);
             assert!(icon.is_some(),"expiration must not interrupt a consumed click");
-            let (popup,_)=open_popup_window(cx,PopupContent::Result("公开测试译文。".into()),anchor,None,"测试",false).unwrap();
+            let (popup,_)=open_popup_window(cx,PopupContent::Result("公开测试译文。".into()),anchor,None).unwrap();
             let started=Instant::now();
             icon.as_ref().unwrap().update(cx,|v,_,_|{v.loading=false;v.shown_at=started;}).unwrap();
             while icon.is_some() && started.elapsed()<timeout+Duration::from_secs(2) {
@@ -2022,7 +2092,7 @@ fn copy_result_selftest() {
     Application::new().run(|cx| {
         let _pool = macos_runtime::AutoreleasePool::new();
         let mut restore = Restore { snapshot: clipboard::snapshot(), owned_count: clipboard::change_count() };
-        let popup = cx.new(|_| PopupView { content: PopupContent::Loading, engine_label: "fixture", cache_hit: false, word: Some("word".into()), anchor_bottom: false, win_h: 320., copied: false });
+        let popup = cx.new(|_| PopupView::new(PopupContent::Loading, Some("word".into()), false, 320.));
         let mut passed = 0;
         for content in [PopupContent::Loading, PopupContent::Error("synthetic failure".into()), PopupContent::Result(String::new()), PopupContent::Result(" \n\t\u{3000}".into())] {
             clipboard::write_string("BeeK public clipboard sentinel");
@@ -2056,8 +2126,14 @@ fn copy_result_selftest() {
     });
 }
 
+#[cfg(feature = "test-fixtures")]
+#[path = "../tests/macos/popup_interaction.rs"]
+mod popup_interaction;
+
 // ---------- 主入口 ----------
 fn main() {
+    #[cfg(feature = "test-fixtures")]
+    if std::env::var_os("BEEK_POPUP_INTERACTION_SELFTEST").is_some() { popup_interaction::run(); return; }
     #[cfg(feature = "test-fixtures")]
     if std::env::var_os("BEEK_COPY_RESULT_SELFTEST").is_some() { copy_result_selftest(); return; }
     if std::env::var("BEEK_DISPLAY_SELFTEST").is_ok() { display_selftest(); return; }
@@ -2146,7 +2222,7 @@ fn main() {
         // 直接验证「让应用自己交选区」这两条路（AppleScript / 菜单拷贝）。
         // 用法：先在目标应用里选好文字、让它保持前台，再跑这个。
         let pid = appcopy::frontmost_pid().unwrap_or(0);
-        let bid = appcopy::frontmost_bundle_id();
+        let bid = appcopy::bundle_id_for_pid(pid);
         let original = clipboard::snapshot();
         eprintln!("[自检] 前台 pid={} bundle={:?}", pid, bid);
         match appcopy::selected_text_via_app(pid, &bid) {
@@ -2424,8 +2500,7 @@ fn main() {
                                 _ => PopupContent::Loading,
                             };
                             // 缓存命中时第一帧就是完整正文，无需创建网络线程。
-                            let engine_label = request.as_ref().map(|r| r.engine_label()).unwrap_or("翻译");
-                            let opened = open_popup_window(cx, content, b, word.clone(), engine_label,cached.is_some());
+                            let opened = open_popup_window(cx, content, b, word);
                             if let Some((w, geom)) = opened {
                                 // 立刻按当前内容量高度（缓存结果或「翻译中…」）
                                 popup_geom = Some(sync_popup_geometry(cx, &w, geom));
@@ -2745,7 +2820,8 @@ fn main() {
                                     g.x,
                                     g.y
                                 );
-                            } else if should_close_on_press(prev, buttons, mx, my, rect) {
+                            } else if should_close_on_press(prev, buttons, mx, my, rect)
+                                && !popup_win.as_ref().and_then(|w| w.update(cx, |view, _, _| view.pin.is_pinned()).ok()).unwrap_or(false) {
                                 eprintln!(
                                     "[beek] +{}ms 在弹窗外部按下鼠标（{:.0},{:.0}，弹窗 ({:.0},{:.0},{:.0}x{:.0})）→ 关闭",
                                     ms(t0),
@@ -2756,7 +2832,9 @@ fn main() {
                                     rect.2,
                                     rect.3
                                 );
-                                let _ = tx.send(UiEvent::ClosePopup);
+                                shown = None;
+                                close_window(cx, &mut popup_win);
+                                popup_geom = None;
                             }
                             prev_buttons = Some(buttons);
                         }
@@ -2778,7 +2856,7 @@ fn main() {
 mod minimal_translation_tests {
     use super::{PopupContent, PopupView};
     fn popup(word: Option<&str>, content: PopupContent) -> PopupView {
-        PopupView { content, engine_label: "fixture", cache_hit: false, word: word.map(str::to_owned), anchor_bottom: false, win_h: 320., copied: false }
+        PopupView::new(content, word.map(str::to_owned), false, 320.)
     }
     #[test]
     fn only_real_dictionary_results_split_a_complete_pronunciation_line() {

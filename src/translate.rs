@@ -87,7 +87,6 @@ impl TranslationRequest {
         Ok(request)
     }
 
-    pub fn engine_label(&self) -> &'static str { self.engine.label() }
 
     pub fn is_dictionary(&self) -> bool { self.dictionary }
 

@@ -250,8 +250,37 @@ unsafe fn query(
         {
             return Err(Status::Protected);
         }
+        // Explorer and the desktop expose item names through the surrounding
+        // UI tree. Rename, address and search fields have a focused Edit control.
+        let mut class = [0u16; 64];
+        let len = windows::Win32::UI::WindowsAndMessaging::GetClassNameW(
+            util::hwnd(q.source.hwnd),
+            &mut class,
+        );
+        let shell = matches!(
+            String::from_utf16_lossy(&class[..len as usize]).as_str(),
+            "CabinetWClass" | "ExploreWClass" | "Progman" | "WorkerW"
+        );
+        if shell
+            && !q.explicit_clipboard
+            && focused.CurrentControlType().ok() != Some(UIA_EditControlTypeId)
+        {
+            return Err(Status::Empty);
+        }
         if q.clipboard {
             return clipboard(q).map(|s| (s, focused));
+        }
+        if shell {
+            let walker = uia.ControlViewWalker().map_err(|_| Status::Unsupported)?;
+            if !inside_window(&focused, &walker, q.source.hwnd) {
+                return Err(Status::SourceChanged);
+            }
+            let selection = selected(&focused, q)?;
+            return if util::is_current(q.source) {
+                Ok((selection, focused))
+            } else {
+                Err(Status::SourceChanged)
+            };
         }
         // Hit-testing can itself block a provider. Only use it when the focused
         // element/ancestors cannot supply a valid selected range.
@@ -345,6 +374,9 @@ unsafe fn clipboard(q: &Query) -> std::result::Result<Selection, Status> {
             }
         }
         let _clipboard = Clipboard;
+        if IsClipboardFormatAvailable(CF_HDROP.0 as u32).is_ok() {
+            return Err(Status::Empty);
+        }
         let handle = GetClipboardData(13).map_err(|_| Status::Empty)?;
         let global = HGLOBAL(handle.0);
         let size = GlobalSize(global);

@@ -27,6 +27,7 @@ Copy-Item $exe,$helper $payload
 Copy-Item (Join-Path $repo 'LICENSE*') $payload
 Copy-Item (Join-Path $repo 'resources\GPUI-*') $payload
 Copy-Item (Join-Path $repo 'packaging\windows\README-WINDOWS.txt') $payload
+Copy-Item (Join-Path $repo 'packaging\windows\beekctl.*') $payload
 # Source license inventory is generated from the exact locked dependency graph.
 $licenseArgs=@((Join-Path $PSScriptRoot 'licenses.py'),'--target',$target,'--out',(Join-Path $payload 'THIRD-PARTY-NOTICES.txt'));if($Formal){$licenseArgs+='--strict'};& python @licenseArgs
 if($LASTEXITCODE -ne 0){throw 'Dependency license inventory failed'}

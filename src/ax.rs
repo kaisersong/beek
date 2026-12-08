@@ -520,6 +520,26 @@ pub unsafe fn focused_window_key(pid: i32) -> u64 {
     key
 }
 
+/// Finder exposes file names through several AX nodes. Only the focused editor
+/// can supply a text selection during a rename or a search.
+pub unsafe fn finder_editor_selection(pid: i32) -> Option<Selection> {
+    if self_ui_in_front() { return None; }
+    let app = CFType::wrap_under_create_rule(AXUIElementCreateApplication(pid) as _);
+    AXUIElementSetMessagingTimeout(app.as_CFTypeRef() as _, 0.5);
+    let editor = ax_get_attr(&app, kAXFocusedUIElementAttribute).ok()?;
+    if !matches!(get_role(&editor).as_deref(), Some("AXTextField" | "AXTextArea" | "AXComboBox")) {
+        return None;
+    }
+    let attr = CFString::new(kAXValueAttribute);
+    let mut writable = 0;
+    if AXUIElementIsAttributeSettable(editor.as_CFTypeRef() as _, attr.as_concrete_TypeRef(), &mut writable) != 0 || writable == 0 {
+        return None;
+    }
+    let text = try_get_text(&editor)?;
+    let (bounds, source) = element_bounds(&editor)?;
+    Some(Selection { text, bounds, source })
+}
+
 /// The live monitor supplies a foreground PID. Diagnostics may use the legacy focus lookup.
 pub unsafe fn ax_selection_for_pid(deep: bool, point: Option<(f64, f64)>, expected_pid: Option<i32>) -> Option<Selection> {
     // 自己的界面在最前面（对话框/菜单开着）→ 直接不问 AX：

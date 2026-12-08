@@ -241,14 +241,13 @@ pub fn frontmost_pid() -> Option<i32> {
     clipboard::frontmost_pid()
 }
 
-/// 取前台应用的 bundle id（AppleScript 分支用）
-pub fn frontmost_bundle_id() -> String {
+/// Resolve the bundle for the PID already captured by the selection monitor.
+pub fn bundle_id_for_pid(pid: i32) -> String {
     let _pool = crate::macos_runtime::AutoreleasePool::new();
     unsafe {
         use cocoa::base::{id, nil};
         use objc::{class, msg_send, sel, sel_impl};
-        let ws: id = msg_send![class!(NSWorkspace), sharedWorkspace];
-        let app: id = msg_send![ws, frontmostApplication];
+        let app: id = msg_send![class!(NSRunningApplication), runningApplicationWithProcessIdentifier: pid];
         if app == nil {
             return String::new();
         }

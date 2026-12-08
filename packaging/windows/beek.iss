@@ -60,8 +60,10 @@ Source: "{#PayloadDir}\GPUI-*"; DestDir: "{app}\versions\{#PayloadName}"; Flags:
 Source: "{#PayloadDir}\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}\versions\{#PayloadName}"; Flags: ignoreversion
 Source: "{#PayloadDir}\manifest.json"; DestDir: "{app}\versions\{#PayloadName}"; Flags: ignoreversion
 Source: "{#PayloadDir}\README-WINDOWS.txt"; DestDir: "{app}\versions\{#PayloadName}"; Flags: ignoreversion
+Source: "{#PayloadDir}\beekctl.*"; DestDir: "{app}\versions\{#PayloadName}"; Flags: ignoreversion
+Source: "{#PayloadDir}\beekctl.*"; DestDir: "{app}\bin"; Flags: ignoreversion
 [Icons]
-Name: "{autoprograms}\BeeK"; Filename: "{app}\versions\{#PayloadName}\beek.exe"
+Name: "{autoprograms}\BeeK"; Filename: "{app}\versions\{#PayloadName}\beek.exe"; WorkingDir: "{app}\versions\{#PayloadName}"
 [Run]
 Filename: "{app}\versions\{#PayloadName}\beek.exe"; Description: "Launch BeeK"; Flags: nowait postinstall skipifsilent unchecked
 [UninstallDelete]

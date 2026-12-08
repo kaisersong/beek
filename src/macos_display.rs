@@ -5,6 +5,29 @@ use cocoa::foundation::{NSPoint, NSRect};
 use objc::{msg_send, sel, sel_impl};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
+#[derive(Default)]
+pub struct PopupPin {
+    // The panel's original policy is restored when the user unpins this card.
+    previous_hides_on_deactivate: Option<cocoa::base::BOOL>,
+}
+
+impl PopupPin {
+    pub fn is_pinned(&self) -> bool { self.previous_hides_on_deactivate.is_some() }
+
+    pub fn toggle(&mut self, window: &gpui::Window) {
+        let Ok(handle) = HasWindowHandle::window_handle(window) else { return };
+        let RawWindowHandle::AppKit(handle) = handle.as_raw() else { return };
+        unsafe {
+            let panel: id = msg_send![handle.ns_view.as_ptr() as id, window];
+            let hide = self.previous_hides_on_deactivate.take().unwrap_or_else(|| {
+                self.previous_hides_on_deactivate = Some(msg_send![panel, hidesOnDeactivate]);
+                NO
+            });
+            let _: () = msg_send![panel, setHidesOnDeactivate: hide];
+        }
+    }
+}
+
 #[link(name="CoreGraphics",kind="framework")]
 extern "C" {
     fn CGGetActiveDisplayList(max:u32, ids:*mut u32, count:*mut u32)->i32;
