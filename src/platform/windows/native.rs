@@ -28,6 +28,7 @@ pub enum Event {
     Settings,
     Clipboard,
     Hotkey,
+    Screenshot,
     Restore,
     Restart,
     About,
@@ -62,7 +63,9 @@ pub static CLIPBOARD_HELPER_PID: AtomicU32 = AtomicU32::new(0);
 static CLIPBOARD_SEQUENCE: AtomicU32 = AtomicU32::new(0);
 static CLIPBOARD_ENABLED: AtomicBool = AtomicBool::new(false);
 pub static HOTKEY_OK: AtomicBool = AtomicBool::new(true);
+pub static SCREENSHOT_HOTKEY_OK: AtomicBool = AtomicBool::new(true);
 static HOTKEY: OnceLock<Mutex<(bool, String)>> = OnceLock::new();
+static SCREENSHOT_HOTKEY: OnceLock<Mutex<String>> = OnceLock::new();
 const TRAY: u32 = WM_APP + 1;
 const CONFIG: u32 = WM_APP + 2;
 fn send(e: Event) {
@@ -387,8 +390,22 @@ fn show_floating(
     logical: [f64; 2],
     selection: bool,
 ) -> Result<Rect> {
-    let h = hwnd(window)?;
+    let kind = if selection {
+        "selection"
+    } else {
+        "translation"
+    };
+    let failed = |stage, error: Error| {
+        super::diagnostics::event(
+            "window_show_failed",
+            serde_json::json!({"kind": kind, "stage": stage, "hresult": error.code().0}),
+        );
+        error
+    };
+    let h = hwnd(window).map_err(|error| failed("handle", error))?;
     unsafe {
+        #[cfg(feature = "test-fixtures")]
+        let foreground_before = GetForegroundWindow();
         let window_style = GetWindowLongPtrW(h, GWL_STYLE) as u32;
         SetWindowLongPtrW(
             h,
@@ -405,9 +422,11 @@ fn show_floating(
         ) == 0
             && GetLastError().0 != 0
         {
-            return Err(Error::from_win32());
+            return Err(failed("extended_style", Error::from_win32()));
         }
-        SetWindowSubclass(h, Some(window_adapter), 1, 1).ok()?;
+        SetWindowSubclass(h, Some(window_adapter), 1, 1)
+            .ok()
+            .map_err(|error| failed("subclass", error))?;
         let work = util::work_area([anchor.x as i32, anchor.y as i32]);
         SetWindowPos(
             h,
@@ -417,7 +436,8 @@ fn show_floating(
             1,
             1,
             SWP_NOACTIVATE | SWP_FRAMECHANGED,
-        )?;
+        )
+        .map_err(|error| failed("frame", error))?;
         let scale = GetDpiForWindow(h).max(96) as f64 / 96.;
         let rect = popup_rect(anchor, logical, work, scale, selection);
         SetWindowPos(
@@ -428,8 +448,22 @@ fn show_floating(
             rect.width as i32,
             rect.height as i32,
             SWP_NOACTIVATE | SWP_SHOWWINDOW,
-        )?;
-        PostMessageW(Some(h), WM_APP + 23, WPARAM(0), LPARAM(0))?;
+        )
+        .map_err(|error| failed("show", error))?;
+        PostMessageW(Some(h), WM_APP + 23, WPARAM(0), LPARAM(0))
+            .map_err(|error| failed("queue_resize", error))?;
+        #[cfg(feature = "test-fixtures")]
+        super::diagnostics::event(
+            "window_native_shown",
+            serde_json::json!({
+                "kind": kind,
+                "hwnd": h.0 as usize,
+                "visible_style": IsWindowVisible(h).as_bool(),
+                "scale": scale,
+                "foreground_before": foreground_before.0 as usize,
+                "foreground_after": GetForegroundWindow().0 as usize,
+            }),
+        );
         Ok(rect)
     }
 }
@@ -549,6 +583,13 @@ fn configure(h: HWND) {
                 RegisterHotKey(Some(h), 1, mods | MOD_NOREPEAT, key).is_ok()
             });
         HOTKEY_OK.store(ok, Ordering::Release);
+        let _ = UnregisterHotKey(Some(h), 2);
+        let shortcut = SCREENSHOT_HOTKEY.get().unwrap().lock().unwrap();
+        let ok = shortcut.is_empty()
+            || parse_hotkey(&shortcut).is_some_and(|(mods, key)| {
+                RegisterHotKey(Some(h), 2, mods | MOD_NOREPEAT, key).is_ok()
+            });
+        SCREENSHOT_HOTKEY_OK.store(ok, Ordering::Release);
         CLIPBOARD_SEQUENCE.store(GetClipboardSequenceNumber(), Ordering::Release);
         let _ = RemoveClipboardFormatListener(h);
         if CLIPBOARD_ENABLED.load(Ordering::Acquire) {
@@ -581,6 +622,25 @@ pub fn parse_hotkey(text: &str) -> Option<(HOT_KEY_MODIFIERS, u32)> {
     }
     key.map(|k| (mods, k))
 }
+
+fn hotkey_caption(text: &str) -> Option<String> {
+    let (modifiers, key) = parse_hotkey(text)?;
+    let mut caption = String::new();
+    for (mask, label) in [(MOD_CONTROL, "Ctrl+"), (MOD_ALT, "Alt+"), (MOD_SHIFT, "Shift+"), (MOD_WIN, "Win+")] {
+        if modifiers.0 & mask.0 != 0 {
+            caption.push_str(label);
+        }
+    }
+    caption.push(char::from_u32(key)?);
+    Some(caption)
+}
+
+#[cfg(test)]
+#[test]
+fn screenshot_shortcut_caption_is_normalized() {
+    assert_eq!(hotkey_caption("alt + x + ctrl").as_deref(), Some("Ctrl+Alt+X"));
+    assert_eq!(hotkey_caption(""), None);
+}
 unsafe extern "system" fn procedure(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
         if m == RegisterWindowMessageW(w!("TaskbarCreated")) {
@@ -605,6 +665,12 @@ unsafe extern "system" fn procedure(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LR
                         let label = util::wide(crate::core::localization::tr(label));
                         let _ = AppendMenuW(menu, MF_STRING, i + 1, PCWSTR(label.as_ptr()));
                     }
+                    let title = crate::core::localization::tr("截图翻译…");
+                    let shortcut = SCREENSHOT_HOTKEY_OK.load(Ordering::Acquire)
+                        .then(|| hotkey_caption(&SCREENSHOT_HOTKEY.get().unwrap().lock().unwrap()))
+                        .flatten();
+                    let label = util::wide(&shortcut.map_or_else(|| title.to_owned(), |keys| format!("{title}\t{keys}")));
+                    let _ = AppendMenuW(menu, MF_STRING, 9, PCWSTR(label.as_ptr()));
                     let p = util::cursor();
                     let _ = SetForegroundWindow(h);
                     let selected = TrackPopupMenu(
@@ -626,13 +692,18 @@ unsafe extern "system" fn procedure(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LR
                         6 => send(Event::Quit),
                         7 => send(Event::Guide),
                         8 => send(Event::Update),
+                        9 => send(Event::Screenshot),
                         _ => {}
                     }
                     let _ = PostMessageW(Some(h), WM_NULL, WPARAM(0), LPARAM(0));
                     let _ = DestroyMenu(menu);
                 }
             }
-            WM_HOTKEY => send(Event::Hotkey),
+            WM_HOTKEY => send(if w.0 == 2 {
+                Event::Screenshot
+            } else {
+                Event::Hotkey
+            }),
             WM_CLIPBOARDUPDATE => {
                 if CLIPBOARD_ENABLED.load(Ordering::Acquire) && {
                     let sequence = GetClipboardSequenceNumber();
@@ -719,6 +790,7 @@ impl Desktop {
         DESKTOP_ACTIVE.store(util::desktop_available(), Ordering::Release);
         EVENTS.set(events).map_err(|_| "桌面服务已启动")?;
         HOTKEY.get_or_init(|| Mutex::new((false, String::new())));
+        SCREENSHOT_HOTKEY.get_or_init(|| Mutex::new(String::new()));
         CLOCK.get_or_init(Instant::now);
         let (tx, rx) = mpsc::sync_channel(1);
         let worker = thread::spawn(move || unsafe {
@@ -810,6 +882,7 @@ impl Desktop {
                         }
                     }
                     let _ = UnregisterHotKey(Some(h), 1);
+                    let _ = UnregisterHotKey(Some(h), 2);
                     let _ = KillTimer(Some(h), 2);
                     let _ = WTSUnRegisterSessionNotification(h);
                     let _ = RemoveClipboardFormatListener(h);
@@ -828,8 +901,9 @@ impl Desktop {
             worker: Some(worker),
         })
     }
-    pub fn configure(&self, enabled: bool, hotkey: &str, clipboard: bool) {
+    pub fn configure(&self, enabled: bool, hotkey: &str, screenshot_hotkey: &str, clipboard: bool) {
         *HOTKEY.get().unwrap().lock().unwrap() = (enabled, hotkey.into());
+        *SCREENSHOT_HOTKEY.get().unwrap().lock().unwrap() = screenshot_hotkey.into();
         CLIPBOARD_ENABLED.store(clipboard, Ordering::Release);
         unsafe {
             let _ = PostMessageW(

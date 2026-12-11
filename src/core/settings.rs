@@ -47,6 +47,7 @@ pub struct Settings {
     pub auto_update: bool,
     pub hotkey_enabled: bool,
     pub hotkey: String,
+    pub screenshot_hotkey: String,
     pub provider: Provider,
     #[serde(default = "legacy_engine")]
     pub translation_engine: Engine,
@@ -69,6 +70,7 @@ impl Default for Settings {
             auto_update: true,
             hotkey_enabled: true,
             hotkey: "Ctrl+Alt+T".into(),
+            screenshot_hotkey: "Ctrl+Alt+X".into(),
             provider: Provider::default(),
             translation_engine: Engine::PublicBaidu,
             providers: BTreeMap::new(),
@@ -144,6 +146,7 @@ impl Settings {
         for provider in std::iter::once(&self.provider).chain(self.providers.values()) {
             if provider.base_url.len() > 4096
                 || self.hotkey.len() > 64
+                || self.screenshot_hotkey.len() > 64
                 || provider
                     .credential_ref
                     .as_ref()

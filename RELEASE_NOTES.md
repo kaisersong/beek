@@ -1,17 +1,19 @@
-## BeeK v1.1.8
+## BeeK v1.1.9
 
-- macOS 翻译卡片的顶部拖动条更小，底部显示 BeeK。点右下角的图钉，切回其他应用时卡片仍保留。再点一次即可取消钉住。
-- 在 macOS 卡片内拖选译文，按 ⌘C 或点复制按钮即可复制选中部分。未选中时，复制按钮会复制整条结果。
-- 在访达、Dock 或 Windows 文件资源管理器中选择文件和图标时，BeeK 会忽略这些选区。编辑文件名时仍可划选文字翻译。
-- Windows 安装包和便携版新增命令行入口 `beekctl.cmd`。`start` 启动已登录桌面上的 BeeK，`status` 查询状态，两者均输出 JSON。重复启动会返回已有进程的 PID。
+- macOS 和 Windows 新增截图翻译。框选图片、扫描件或字幕后，BeeK 会在本机识别文字，并自动用当前服务翻译。
+- 「截图翻译…」菜单项会显示当前快捷键。macOS 默认是 ⌥⌘X，Windows 默认是 Ctrl+Alt+X。两边都可以改键或清空。
+- 原文和译文上下排列。点小铅笔可修正原文并重新翻译。拖顶部短柄可移动卡片，内容增长时卡片会避开菜单栏、Dock 或任务栏。
+- 框选边界对齐屏幕像素。macOS 在 Retina 屏幕上按原生分辨率截图，并改善贴近边缘的文字识别。
+- 截图翻译卡片和 macOS 划词翻译卡片的 BeeK 标识旁新增小蜜蜂图标。
 
-macOS 下载经过 Developer ID 签名和 Apple 公证。Windows x64、ARM64 各提供未签名预览版安装包和便携 ZIP。各版本下载均提供 SHA256 校验值。
+macOS 下载经过 Developer ID 签名和 Apple 公证。Windows x64 和 ARM64 各提供未签名预览版安装包和便携 ZIP。下载资产附带 SHA256 校验值。
 
 ### English
 
-- On macOS, the translation card has a smaller drag handle and a BeeK footer. Click the pin in the lower-right corner to keep the card visible while using another app. Click again to unpin.
-- Select a passage in a macOS card and press ⌘C or click Copy. With no selection, Copy takes the whole result.
-- BeeK ignores file and icon selections in Finder, the Dock and Windows File Explorer. Text selected while editing a filename can still be translated.
-- Windows installers and portable packages now include `beekctl.cmd`. Use `start` to launch BeeK on the logged-in desktop and `status` to query it. Both return JSON. Starting BeeK again returns the existing PID.
+- Screenshot translation is available on macOS and Windows. Drag over text in an image, scan, or subtitle. BeeK recognizes the text on-device and automatically translates it with your selected service.
+- The Screenshot Translation menu item shows the current shortcut. The defaults are ⌥⌘X on macOS and Ctrl+Alt+X on Windows. You can change or clear the shortcut on either platform.
+- The card shows the original above the translation. Click the pencil to correct the source and translate it again. Drag the handle to move the card. As the content grows, the card stays within the visible work area.
+- Selection edges align to screen pixels. On macOS, Retina capture uses native resolution, and recognition of text close to the edge is improved.
+- Screenshot translation cards and the macOS selection translation card now show the bee icon alongside the BeeK label.
 
 The macOS downloads are Developer ID signed and Apple notarized. Windows x64 and ARM64 each have an unsigned preview installer and portable ZIP. SHA256 checksums accompany the downloads.

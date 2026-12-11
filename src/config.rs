@@ -21,6 +21,7 @@ fn default_true() -> bool {
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(from = "ConfigWire")]
 pub struct Config {
+    pub screenshot_hotkey: String,
     pub translation_target: TargetLanguage,
     pub ui_language: UiLanguage,
     /// 是否在 Dock 显示图标，默认 false（只显示菜单栏图标）
@@ -56,6 +57,7 @@ pub struct Config {
 // Optional engine distinguishes legacy Ark accounts from a first launch.
 #[derive(Deserialize)]
 struct ConfigWire {
+    #[serde(default = "default_screenshot_hotkey")] screenshot_hotkey: String,
     #[serde(default)] translation_target: TargetLanguage,
     #[serde(default)] ui_language: UiLanguage,
     #[serde(default)] show_in_dock: bool,
@@ -67,20 +69,21 @@ struct ConfigWire {
     #[serde(default)] providers: BTreeMap<String, ProviderConfig>,
     #[serde(default)] onboarding_revision: u16,
 }
+fn default_screenshot_hotkey() -> String { "Cmd+Alt+X".into() }
 impl From<ConfigWire> for Config {
     fn from(w: ConfigWire) -> Self {
         let translation_engine = w.translation_engine.unwrap_or_else(|| {
             if w.providers.contains_key(ARK) { Engine::Ark }
             else { Engine::PublicBaidu }
         });
-        Self { translation_target:w.translation_target, ui_language:w.ui_language, show_in_dock:w.show_in_dock, clipboard_fallback:w.clipboard_fallback,
+        Self { screenshot_hotkey:w.screenshot_hotkey, translation_target:w.translation_target, ui_language:w.ui_language, show_in_dock:w.show_in_dock, clipboard_fallback:w.clipboard_fallback,
             copy_to_popup:w.copy_to_popup, auto_update:w.auto_update,
             translation_cache:w.translation_cache,translation_engine,providers:w.providers,onboarding_revision:w.onboarding_revision }
     }
 }
 impl Default for Config {
     fn default() -> Self {
-        Self {translation_target:TargetLanguage::default(),ui_language:UiLanguage::default(),show_in_dock:false,clipboard_fallback:true,copy_to_popup:false,auto_update:true,
+        Self {screenshot_hotkey:default_screenshot_hotkey(),translation_target:TargetLanguage::default(),ui_language:UiLanguage::default(),show_in_dock:false,clipboard_fallback:true,copy_to_popup:false,auto_update:true,
             translation_cache:Default::default(),translation_engine:Engine::PublicBaidu,providers:Default::default(),onboarding_revision:0}
     }
 }
@@ -109,6 +112,9 @@ pub fn load() -> Config {
 
 pub fn save(cfg: &Config) {
     let _ = try_save(cfg);
+}
+pub fn save_screenshot_hotkey(shortcut: String) -> Result<(), String> {
+    change_preferences_at(&config_path(), |cfg| cfg.screenshot_hotkey=shortcut)
 }
 
 fn try_save(cfg: &Config) -> Result<(), String> {
@@ -176,13 +182,17 @@ pub fn save_ui_language(language:UiLanguage)->Result<(),String>{
     change_preferences_at(&config_path(),|cfg|cfg.ui_language=language)
 }
 fn change_preferences_at(path:&std::path::Path,change:impl FnOnce(&mut Config))->Result<(),String>{
-    let mut cfg:Config=match std::fs::read_to_string(path) {
-        Ok(s)=>serde_json::from_str(&s).map_err(|_|"配置文件损坏，原配置未更改。")?,
-        Err(e) if e.kind()==std::io::ErrorKind::NotFound=>Config::default(),
-        Err(_)=>return Err("无法读取配置，原配置未更改。".into()),
-    };
+    let mut cfg=read_config_at(path)?;
     change(&mut cfg);
     save_at(&cfg,path)
+}
+pub fn read_config() -> Result<Config,String> { read_config_at(&config_path()) }
+fn read_config_at(path: &std::path::Path) -> Result<Config,String> {
+    match std::fs::read_to_string(path) {
+        Ok(text)=>serde_json::from_str(&text).map_err(|_|"配置文件损坏，原配置未更改。".into()),
+        Err(error) if error.kind()==std::io::ErrorKind::NotFound=>Ok(Config::default()),
+        Err(_)=>Err("无法读取配置，原配置未更改。".into()),
+    }
 }
 fn finish_onboarding_at(path:&std::path::Path) -> Result<(),String> {
     let mut cfg:Config=match std::fs::read_to_string(path) {

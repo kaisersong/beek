@@ -16,6 +16,7 @@ const POLICY_ACCESSORY: i64 = 1;
 static ENGINE_SETTINGS_ITEM: AtomicUsize = AtomicUsize::new(0);
 static TARGET_ITEM: AtomicUsize = AtomicUsize::new(0);
 static UI_LANGUAGE_ITEM: AtomicUsize = AtomicUsize::new(0);
+static SCREENSHOT_ITEM: AtomicUsize = AtomicUsize::new(0);
 use beek::core::localization::{self,UiLanguage};
 use crate::config::TargetLanguage;
 
@@ -38,6 +39,19 @@ fn send_event(ev: crate::UiEvent) {
             let _ = tx.send(ev);
         }
         None => eprintln!("[beek] ⚠️ 主循环通道尚未就绪，菜单动作被丢弃"),
+    }
+}
+
+pub fn screenshot_title(shortcut: Option<&str>) -> String {
+    let title = localization::tr("截图翻译…");
+    shortcut.map_or_else(|| title.to_owned(), |keys| format!("{title}  {keys}"))
+}
+
+pub fn refresh_screenshot_shortcut(shortcut: Option<&str>) {
+    let _pool = crate::macos_runtime::AutoreleasePool::new();
+    let item = SCREENSHOT_ITEM.load(Ordering::SeqCst) as id;
+    if item != nil {
+        let _: () = unsafe { msg_send![item, setTitle:nsstr(&screenshot_title(shortcut))] };
     }
 }
 
@@ -439,6 +453,8 @@ extern "C" fn toggle_clipboard_fallback(_this: &Object, _sel: Sel, sender: id) {
 }
 
 extern "C" fn open_onboarding(_this:&Object,_sel:Sel,_sender:id) { send_event(crate::UiEvent::OpenOnboarding); }
+extern "C" fn screenshot_translate(_this:&Object,_sel:Sel,_sender:id) { send_event(crate::UiEvent::ScreenshotTranslate); }
+extern "C" fn screenshot_shortcut(_this:&Object,_sel:Sel,_sender:id) { send_event(crate::UiEvent::ScreenshotShortcutSettings); }
 
 extern "C" fn open_translation_settings(_this: &Object, _sel: Sel, _sender: id) {
     send_event(crate::UiEvent::OpenTranslationSettings);
@@ -860,7 +876,7 @@ unsafe fn add_separator(menu: id) {
 }
 
 /// 建一套 BeeK 的动作菜单，返回（菜单, 「在 Dock 中显示」那一项）。
-unsafe fn build_menu(cfg: &Config, handler: id) -> (id, id) {
+unsafe fn build_menu(cfg: &Config, handler: id, screenshot_shortcut: Option<&str>) -> (id, id) {
     let menu_alloc: id = msg_send![class!(NSMenu), alloc];
     let menu: id = msg_send![menu_alloc, init];
     // 自己的 delegate：只为拿到「菜单开着」的时机，好让 AX 轮询停手
@@ -876,6 +892,10 @@ unsafe fn build_menu(cfg: &Config, handler: id) -> (id, id) {
     );
     let _: () = msg_send![title, setEnabled: false];
 
+    let screenshot = add_item(menu, &screenshot_title(screenshot_shortcut), sel!(screenshotTranslate:), "", handler);
+    SCREENSHOT_ITEM.store(screenshot as usize, Ordering::SeqCst);
+    let _: () = msg_send![screenshot, release];
+    add_item(menu, "截图快捷键…", sel!(screenshotShortcut:), "", handler);
     add_item(menu, "开启取词权限（辅助功能）…", sel!(openAccessibilitySettings:), "", handler);
     add_item(
         menu,
@@ -955,10 +975,12 @@ unsafe fn build_menu(cfg: &Config, handler: id) -> (id, id) {
     (menu, toggle)
 }
 
-pub fn setup_status_item(cfg: &Config) {
+pub fn setup_status_item(cfg: &Config, shortcut_label: Option<&str>) {
     unsafe {
         let superclass = Class::get("NSObject").unwrap();
         let mut decl = ClassDecl::new("BeeKMenuHandler", superclass).unwrap();
+        decl.add_method(sel!(screenshotTranslate:),screenshot_translate as extern "C" fn(&Object,Sel,id));
+        decl.add_method(sel!(screenshotShortcut:),screenshot_shortcut as extern "C" fn(&Object,Sel,id));
         decl.add_method(sel!(toggleDock:), toggle_dock as extern "C" fn(&Object, Sel, id));
         decl.add_method(sel!(openAccessibilitySettings:), open_accessibility_settings as extern "C" fn(&Object, Sel, id));
         decl.add_method(sel!(openAutomationSettings:), open_automation_settings as extern "C" fn(&Object, Sel, id));
@@ -1014,7 +1036,7 @@ pub fn setup_status_item(cfg: &Config) {
 
         // 状态项自己的菜单（唯一手搓的一份，因为它不是「应用级菜单」，
         // gpui 的菜单 API 管不到菜单栏图标）。带勾选态和圆圈 i 图标，没法用 gpui 的模型表达。
-        let (menu, toggle) = build_menu(cfg, handler);
+        let (menu, toggle) = build_menu(cfg, handler, shortcut_label);
         let _: () = msg_send![item, setMenu: menu];
         TOGGLE_ITEM.store(toggle as usize, Ordering::SeqCst);
         HANDLER.store(handler as usize, Ordering::SeqCst);

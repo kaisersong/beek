@@ -25,7 +25,7 @@ pub struct Request {
     pub config: EngineConfig,
 }
 impl Request {
-    fn cache_key(&self) -> [u8; 32] {
+    fn cache_key(&self, translation_only: bool) -> [u8; 32] {
         let mut hash = Sha256::new();
         for part in [
             &self.text,
@@ -41,6 +41,9 @@ impl Request {
         ] {
             hash.update((part.len() as u64).to_le_bytes());
             hash.update(part.as_bytes());
+        }
+        if translation_only {
+            hash.update([1]);
         }
         hash.finalize().into()
     }
@@ -62,6 +65,7 @@ struct Job {
     mailbox: Mailbox,
     deadline: Instant,
     reported: Arc<AtomicBool>,
+    translation_only: bool,
 }
 #[derive(Clone)]
 struct Active {
@@ -138,24 +142,30 @@ impl Pool {
                     }
                 } else {
                     client.as_ref().map_err(Clone::clone).and_then(|client| {
-                        send(client, &job.request, job.deadline, |part| {
-                            full.push_str(part);
-                            bytes += part.len();
-                            if at.elapsed() >= Duration::from_millis(30) || bytes >= 4096 {
-                                let mut progress = job.mailbox.lock().unwrap();
-                                if !job.reported.load(Ordering::Acquire) {
-                                    *progress = Progress::Text(full.clone());
+                        send(
+                            client,
+                            &job.request,
+                            job.deadline,
+                            job.translation_only,
+                            |part| {
+                                full.push_str(part);
+                                bytes += part.len();
+                                if at.elapsed() >= Duration::from_millis(30) || bytes >= 4096 {
+                                    let mut progress = job.mailbox.lock().unwrap();
+                                    if !job.reported.load(Ordering::Acquire) {
+                                        *progress = Progress::Text(full.clone());
+                                    }
+                                    at = Instant::now();
+                                    bytes = 0;
                                 }
-                                at = Instant::now();
-                                bytes = 0;
-                            }
-                        })
+                            },
+                        )
                     })
                 };
                 if job.request.cacheable() && Instant::now() <= job.deadline {
                     if let Ok(text) = &result {
                         cache.lock().unwrap().insert(
-                            job.request.cache_key(),
+                            job.request.cache_key(job.translation_only),
                             text.clone(),
                             Instant::now(),
                         );
@@ -229,17 +239,26 @@ impl Pool {
             .apply_settings(settings, Instant::now());
     }
     pub fn cached(&self, request: &Request) -> Option<String> {
+        self.cached_with_mode(request, false)
+    }
+    fn cached_with_mode(&self, request: &Request, translation_only: bool) -> Option<String> {
         if request.cacheable() {
             self.cache
                 .lock()
                 .unwrap()
-                .get(&request.cache_key(), Instant::now())
+                .get(&request.cache_key(translation_only), Instant::now())
         } else {
             None
         }
     }
     pub fn submit(&self, request: Request) -> Mailbox {
-        if let Some(text) = self.cached(&request) {
+        self.submit_with_mode(request, false)
+    }
+    pub fn submit_translation(&self, request: Request) -> Mailbox {
+        self.submit_with_mode(request, true)
+    }
+    fn submit_with_mode(&self, request: Request, translation_only: bool) -> Mailbox {
+        if let Some(text) = self.cached_with_mode(&request, translation_only) {
             return Arc::new(Mutex::new(Progress::Done(Ok(text))));
         }
         let mailbox = Arc::new(Mutex::new(Progress::Queued));
@@ -250,6 +269,7 @@ impl Pool {
             mailbox: mailbox.clone(),
             deadline: Instant::now() + Duration::from_secs(60),
             reported: Arc::new(AtomicBool::new(false)),
+            translation_only,
         }) {
             *replaced.mailbox.lock().unwrap() =
                 Progress::Done(Err("请求已被较新的操作替换".into()));
@@ -302,6 +322,7 @@ fn send(
     client: &reqwest::blocking::Client,
     r: &Request,
     deadline: Instant,
+    translation_only: bool,
     on_chunk: impl FnMut(&str),
 ) -> Result<String, String> {
     if r.text.trim().is_empty() || r.text.chars().count() > super::protocol::MAX_CHARS {
@@ -314,7 +335,12 @@ fn send(
     engines::validate(r.engine, &r.config)?;
     // A request timeout installs the async body's total deadline too. The
     // blocking client's default alone only bounds each individual operation.
-    let response=client.post(&r.endpoint).timeout(remaining).bearer_auth(&r.key).json(&serde_json::json!({"model":r.model,"messages":[{"role":"user","content":prompt_for(&r.text, r.config.target_language)}],"stream":true,"thinking":{"type":"disabled"}})).send().map_err(|_|"翻译请求失败或超时，请检查网络和 API 设置")?;
+    let prompt = if translation_only {
+        super::prompts::translate_prompt_for(&r.text, r.config.target_language)
+    } else {
+        prompt_for(&r.text, r.config.target_language)
+    };
+    let response=client.post(&r.endpoint).timeout(remaining).bearer_auth(&r.key).json(&serde_json::json!({"model":r.model,"messages":[{"role":"user","content":prompt}],"stream":true,"thinking":{"type":"disabled"}})).send().map_err(|_|"翻译请求失败或超时，请检查网络和 API 设置")?;
     if !response.status().is_success() {
         return Err(format!(
             "翻译服务返回 HTTP {}，请检查 API 设置或稍后重试",

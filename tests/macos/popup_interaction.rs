@@ -42,7 +42,7 @@ fn post_event(w: &Window, kind: usize, position: Point<Pixels>) {
 
 pub(super) fn run() {
     Application::new().run(|app| {
-        setup_app_menus(app, mpsc::channel().0);
+        setup_app_menus(app, mpsc::channel().0, None);
         menubar::install_edit_menu();
         app.spawn(async move |cx| {
             let screen = macos_display::screens()[0].bounds;

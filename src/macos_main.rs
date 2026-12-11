@@ -29,6 +29,8 @@ use std::time::{Duration, Instant};
 
 // ---------- 事件 ----------
 enum UiEvent {
+    ScreenshotTranslate,
+    ScreenshotShortcutSettings,
     ShowIcon(SelBounds, String, u64),
     HideIcon,
     /// 点击图标：发起翻译。请求 id 由主循环分配，用于丢弃过期结果。
@@ -438,12 +440,7 @@ impl Render for PopupView {
                     .flex()
                     .items_center()
                     .justify_between()
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(rgb(0x888888))
-                            .child("BeeK"),
-                    )
+                    .child(icons::footer_brand(cx, rgb(0x888888)))
                     .child(div().flex().items_center().gap(px(4.)).child(
                         // 复制按钮：两个叠起来的圆角方框 = 复制图标
                         div()
@@ -457,39 +454,7 @@ impl Render for PopupView {
                             .hover(|s| s.bg(rgb(0xe8e8e8)))
                             .cursor_pointer()
                             .on_mouse_down(MouseButton::Left, on_copy)
-                            .child(
-                                div()
-                                    .relative()
-                                    .w(px(12.))
-                                    .h(px(12.))
-                                    .child(
-                                        div()
-                                            .absolute()
-                                            .left(px(4.))
-                                            .top(px(0.))
-                                            .w(px(8.))
-                                            .h(px(8.))
-                                            .border_1()
-                                            .border_color(rgb(0xbbbbbb))
-                                            .rounded(px(2.)),
-                                    )
-                                    .child(
-                                        div()
-                                            .absolute()
-                                            .left(px(0.))
-                                            .top(px(4.))
-                                            .w(px(8.))
-                                            .h(px(8.))
-                                            .bg(white())
-                                            .border_1()
-                                            .border_color(if self.copied && self.can_copy() {
-                                                rgb(0x2f9e44)
-                                            } else {
-                                                rgb(0x888888)
-                                            })
-                                            .rounded(px(2.)),
-                                    ),
-                            ),
+                            .child(icons::copy_outline(self.copied && self.can_copy())),
                     ).child(div().id("beek-pin").size(px(22.)).flex().items_center().justify_center()
                         .rounded(px(5.)).cursor_pointer()
                         .when(self.pin.is_pinned(), |s| s.bg(rgb(0xf6e8c5)))
@@ -1931,6 +1896,7 @@ actions!(
         CopyPopupSelection,
         SelectPopupBody,
         MenuOpenAbout,
+        MenuScreenshotTranslate,
         MenuOnboarding,
         MenuCheckUpdate,
         MenuCacheSettings,
@@ -1949,12 +1915,14 @@ fn bind_popup_keys(cx: &mut App) {
     ]);
 }
 
-fn setup_app_menus(cx: &mut App, tx: mpsc::Sender<UiEvent>) {
+fn setup_app_menus(cx: &mut App, tx: mpsc::Sender<UiEvent>, screenshot_shortcut: Option<&str>) {
     // ⌘Q：菜单项上的快捷键来自键位绑定（gpui 的菜单没有 keyEquivalent 字段）
     cx.bind_keys([KeyBinding::new("cmd-q", MenuQuit, None)]);
     bind_popup_keys(cx);
 
     let intro_tx=tx.clone();
+    let screenshot_tx=tx.clone();
+    cx.on_action(move |_: &MenuScreenshotTranslate,_cx| {let _=screenshot_tx.send(UiEvent::ScreenshotTranslate);});
     cx.on_action(move |_: &MenuOnboarding,_cx| {let _=intro_tx.send(UiEvent::OpenOnboarding);});
     let t1 = tx.clone();
     cx.on_action(move |_: &MenuOpenAbout, _cx| {
@@ -1977,14 +1945,16 @@ fn setup_app_menus(cx: &mut App, tx: mpsc::Sender<UiEvent>) {
     cx.on_action(|_: &MenuRestart, _cx| menubar::restart_now());
     cx.on_action(|_: &MenuQuit, _cx| menubar::quit_async());
 
-    refresh_app_menus(cx);
+    refresh_app_menus(cx, screenshot_shortcut);
 }
 
-fn refresh_app_menus(cx:&mut App) {
+fn refresh_app_menus(cx: &mut App, screenshot_shortcut: Option<&str>) {
+    let screenshot_title = menubar::screenshot_title(screenshot_shortcut);
     // 主菜单：第一项就是 macOS 的「app 菜单」（标题用 app 名）
     cx.set_menus(vec![Menu {
         name: "BeeK".into(),
         items: vec![
+            MenuItem::action(screenshot_title.clone(), MenuScreenshotTranslate),
             MenuItem::action(localization::tr("使用引导…"), MenuOnboarding),
             MenuItem::action(localization::tr("关于 BeeK"), MenuOpenAbout),
             MenuItem::action(localization::tr("检查更新…"), MenuCheckUpdate),
@@ -1999,6 +1969,7 @@ fn refresh_app_menus(cx:&mut App) {
 
     // Dock 右键菜单：走 gpui 的 set_dock_menu，AppKit 会经 delegate 拿到它
     cx.set_dock_menu(vec![
+        MenuItem::action(screenshot_title, MenuScreenshotTranslate),
         MenuItem::action(localization::tr("使用引导…"), MenuOnboarding),
         MenuItem::action(localization::tr("翻译服务设置…"), MenuTranslationSettings),
         MenuItem::action(localization::tr("翻译缓存设置…"), MenuCacheSettings),
@@ -2132,6 +2103,12 @@ mod popup_interaction;
 
 // ---------- 主入口 ----------
 fn main() {
+    if beek::capture::worker_main() {return;}
+    #[cfg(feature = "test-fixtures")]
+    if std::env::var_os("BEEK_CAPTURE_LAYOUT_SELFTEST").is_some() {
+        beek::capture::ui::layout_selftest();
+        return;
+    }
     #[cfg(feature = "test-fixtures")]
     if std::env::var_os("BEEK_POPUP_INTERACTION_SELFTEST").is_some() { popup_interaction::run(); return; }
     #[cfg(feature = "test-fixtures")]
@@ -2292,8 +2269,12 @@ fn main() {
         // 都要把动作转回主循环执行
         let (tx, rx) = mpsc::channel::<UiEvent>();
         menubar::set_ui_sender(tx.clone());
-        menubar::setup_status_item(&cfg);
-        setup_app_menus(cx, tx.clone());
+        use beek::capture::native::Shortcut;
+        let mut capture_shortcut = Shortcut::install(&cfg.screenshot_hotkey);
+        let label = capture_shortcut.as_ref().map(Shortcut::menu_label);
+        menubar::setup_status_item(&cfg, label);
+        setup_app_menus(cx, tx.clone(), label);
+        let mut capture=beek::capture::ui::Session::new(cx,None);
         if show_onboarding {let _=tx.send(UiEvent::OpenOnboarding);}
         if std::env::var("BEEK_TRANSLATION_SETTINGS_ON_START").is_ok() {
             let _ = tx.send(UiEvent::OpenTranslationSettings);
@@ -2368,6 +2349,16 @@ fn main() {
             let mut update_prompt: Option<update_ui::Prompt> = None;
             let mut update_probe = update_ui_probe.then(update_ui::Probe::new);
             loop {
+                if beek::capture::native::Shortcut::take(){let _=tx.send(UiEvent::ScreenshotTranslate);}
+                let mut capture_copy=None;
+                capture.tick(cx,|text|move||{
+                    let cfg=config::read_config()?;
+                    translate::TranslationRequest::from_config(&cfg,&text,false).map(|r|r.into_capture_request())
+                },|text|capture_copy=Some(text));
+                if let Some(text)=capture_copy {
+                    let _=cx.update(|app|app.write_to_clipboard(ClipboardItem::new_string(text)));
+                    clipboard::note_own_write();
+                }
                 if let Some(choice) = update_prompt.as_mut().and_then(|prompt| prompt.take_choice()) {
                     update_prompt = None;
                     match choice {
@@ -2391,6 +2382,33 @@ fn main() {
                 if let Some(window)=intro.as_mut() {window.refresh();}
                 while let Ok(ev) = rx.try_recv() {
                     match ev {
+                        UiEvent::ScreenshotTranslate=>{
+                            shown=None;close_icon_window(cx,&mut icon_win);close_window(cx,&mut popup_win);popup_geom=None;
+                            capture.begin(cx);
+                        }
+                        UiEvent::ScreenshotShortcutSettings=>{
+                            let old=config::load().screenshot_hotkey;
+                            if let Some(next)=dialogs::screenshot_shortcut(&old) {
+                                if !next.is_empty() && Shortcut::parse(&next).is_none() {
+                                    dialogs::alert("截图快捷键未保存","请输入修饰键和一个英文字母，例如 Cmd+Alt+X。清空可停用。",&["好"]);
+                                    continue;
+                                }
+                                drop(capture_shortcut.take());
+                                capture_shortcut=Shortcut::install(&next);
+                                let saved=if !next.is_empty() && capture_shortcut.is_none() {
+                                    Err("快捷键注册失败，菜单栏中的截图入口仍可使用。".into())
+                                } else {config::save_screenshot_hotkey(next)};
+                                if let Err(error)=saved {
+                                    drop(capture_shortcut.take());
+                                    capture_shortcut=Shortcut::install(&old);
+                                    dialogs::alert("截图快捷键未保存",&error,&["好"]);
+                                }
+                                let label = capture_shortcut.as_ref().map(Shortcut::menu_label);
+                                menubar::refresh_screenshot_shortcut(label);
+                                let _ = cx.update(|app| refresh_app_menus(app, label));
+                                menubar::install_edit_menu();
+                            }
+                        }
                         UiEvent::OpenOnboarding=>{
                             shown=None;close_icon_window(cx,&mut icon_win);close_window(cx,&mut popup_win);popup_geom=None;
                             if let Some(window)=intro.as_ref() {window.show();} else {intro=Some(onboarding::OnboardingWindow::new(tx.clone()));}
@@ -2403,7 +2421,7 @@ fn main() {
                         },
                         UiEvent::SetUiLanguage(language)=>{
                             match config::save_ui_language(language) {
-                                Ok(())=>{menubar::configure_ui_language(language);menubar::refresh_ui_language(&config::load());let _=cx.update(refresh_app_menus);menubar::install_edit_menu();close_window(cx,&mut popup_win);popup_geom=None;if let Some(window)=intro.as_mut(){window.presentation_changed();}},
+                                Ok(())=>{menubar::configure_ui_language(language);menubar::refresh_ui_language(&config::load());let label=capture_shortcut.as_ref().map(Shortcut::menu_label);menubar::refresh_screenshot_shortcut(label);let _=cx.update(|app|refresh_app_menus(app,label));menubar::install_edit_menu();close_window(cx,&mut popup_win);popup_geom=None;if let Some(window)=intro.as_mut(){window.presentation_changed();}},
                                 Err(error)=>{dialogs::alert("语言设置未保存",&error,&["好"]);menubar::refresh_language_menus(&config::load());if let Some(window)=intro.as_mut(){window.presentation_changed();}}
                             }
                         },
@@ -2448,6 +2466,7 @@ fn main() {
                             if finish { let _ = cx.update(|cx| cx.quit()); }
                         }
                         UiEvent::ShowIcon(b, text, press) => {
+                            if capture.framing(){continue;}
                             if !presentation_gate.accepts(press, &text) { continue; }
                             // 发现候选选区只更新按钮。AX 的恢复/变化不能关掉当前译文；
                             // 点击新按钮才会切换请求与结果窗口。

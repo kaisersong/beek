@@ -516,7 +516,7 @@ impl Form {
             _ => vec![],
         };
         if !self.guide_mode {
-            fields.extend([3, 8, 9]);
+            fields.extend([3, 10, 8, 9]);
         }
         fields
     }
@@ -532,6 +532,7 @@ impl Form {
         p.source_language = self.fields[6].read(cx).value().trim().into();
         p.email = self.fields[7].read(cx).value().trim().into();
         self.cfg.hotkey = self.fields[3].read(cx).value().trim().into();
+        self.cfg.screenshot_hotkey = self.fields[10].read(cx).value().trim().into();
         self.drafts.insert(
             self.cfg.translation_engine.key().into(),
             (self.fields[0].read(cx).value(), self.clear),
@@ -644,6 +645,11 @@ impl Form {
             cx.notify();
             return;
         }
+        if !cfg.screenshot_hotkey.is_empty() && native::parse_hotkey(&cfg.screenshot_hotkey).is_none() {
+            self.status = "截图快捷键格式例如 Ctrl+Alt+X，留空可停用".into();
+            cx.notify();
+            return;
+        }
         if let Err(e) = cfg.validate() {
             self.status = e;
             cx.notify();
@@ -687,6 +693,7 @@ impl Render for Form {
             "邮箱（可选）",
             "缓存条数（0–1000；0 关闭）",
             "缓存有效分钟（0–1440）",
+            "截图快捷键（默认 Ctrl+Alt+X，留空停用）",
         ];
         let mut view = div()
             .id("settings")
@@ -1015,6 +1022,7 @@ fn open_form_mode(
                         "cache minutes",
                         &cfg.translation_cache.ttl_minutes.to_string(),
                     ),
+                    ("screenshot hotkey",cfg.screenshot_hotkey.as_str()),
                 ]
                 .into_iter()
                 .enumerate()
@@ -1535,6 +1543,7 @@ pub fn run() -> Result<(), String> {
     let (work_tx, work_rx) = mpsc::sync_channel(1);
     let mut cfg = initial;
     let startup_store = store.clone();
+    let capture_store=store.clone();
     std::thread::spawn(move || {
         while let Ok(work) = work_rx.recv() {
             let result = match work {
@@ -1600,12 +1609,13 @@ pub fn run() -> Result<(), String> {
     super::diagnostics::event("startup_phase", serde_json::json!({"phase":"gpui"}));
     Application::new().run(move|cx|{
   input::bind(cx);onboarding::bind(cx);cx.bind_keys([KeyBinding::new("tab",NextField,Some("BeeKSettings")),KeyBinding::new("shift-tab",PreviousField,Some("BeeKSettings")),KeyBinding::new("ctrl-s",SaveFields,Some("BeeKSettings")),KeyBinding::new("enter",TranslateSnapshot,Some("BeeKPreview")),KeyBinding::new("escape",CloseView,Some("BeeKPreview")),KeyBinding::new("ctrl-c",CopyPreview,Some("BeeKPreview"))]);
+  let mut capture=crate::capture::ui::Session::new(cx,None);
   let host=match cx.open_window(WindowOptions{titlebar:None,show:false,focus:false,kind:WindowKind::PopUp,window_bounds:Some(WindowBounds::Windowed(Bounds::new(point(px(0.),px(0.)),size(px(1.),px(1.))))),..Default::default()},|_,cx|cx.new(|_|Host)).map_err(|_|()){Ok(host)=>host,Err(_)=>{util::fatal("图形初始化失败，请检查显卡驱动");cx.quit();return;}};
   // A restart child reaches GPUI/GPU window creation before ChildReady. Until
   // ParentExitCommitted and actual parent death it installs no tray or hooks.
   let initialized=(||->Result<_,String>{
    let instance=if restarting{super::lifecycle::child_preflight()?;let committed=startup_settings(&mut startup_store.lock().unwrap());valid=committed.is_ok();initial_error=committed.as_ref().err().cloned().unwrap_or_default();cfg=committed.unwrap_or_default();super::lifecycle::Instance::begin(etx.clone())?.ok_or("重启后会话锁仍被占用")?}else{instance.unwrap()};
-   let coordinator=Coordinator::start()?;let desktop=native::Desktop::start(etx)?;desktop.configure(cfg.hotkey_enabled,&cfg.hotkey,cfg.copy_to_popup);Ok((instance,coordinator,desktop))
+   let coordinator=Coordinator::start()?;let desktop=native::Desktop::start(etx)?;desktop.configure(cfg.hotkey_enabled,&cfg.hotkey,&cfg.screenshot_hotkey,cfg.copy_to_popup);Ok((instance,coordinator,desktop))
   })();
   let(mut instance,coordinator,desktop)=match initialized{Ok(v)=>v,Err(e)=>{if !restarting{util::fatal(&e);}cx.quit();return;}};
   let needs_guide=cfg.onboarding_revision<onboarding::REVISION;
@@ -1616,14 +1626,27 @@ pub fn run() -> Result<(), String> {
    let mut guide_generation=0u64;let mut guide_pending=false;let mut guide_mailbox:Option<(u64,Mailbox)>=None;let mut settings_from_guide=false;
    let mut next_update=Instant::now()+Duration::from_secs(10);
    loop {
+    let capture_store=capture_store.clone();
+    capture.tick(cx,|text|{
+     let config=cfg.clone();
+     move ||{
+      if !config_valid || saving{return Err("翻译设置暂不可用，请保存设置后重试".into());}
+      let store=capture_store.lock().map_err(|_|"翻译设置暂不可用")?;
+      let key=store.key(&config)?;
+      let engine_config=config.engine_config(key.clone());
+      engines::validate(config.translation_engine,&engine_config)?;
+      Ok(stream::Request{generation:0,text,key,model:config.active_provider().model,endpoint:engines::endpoint(config.translation_engine,&engine_config),engine:config.translation_engine,config:engine_config})
+     }
+    },|text|{let sequence=unsafe{windows::Win32::System::DataExchange::GetClipboardSequenceNumber()};let _=tx.try_send(Command::Copy(text,sequence));});
+    if let Some((field,intent))=capture.clipboard_edit(){let _=tx.try_send(Command::Edit(field,intent));}
     if cfg.auto_update && Instant::now()>=next_update {let _=super::integration::check_updates(false);next_update=Instant::now()+Duration::from_secs(6*60*60);}
-    let context=native::SYSTEM_EPOCH.load(Ordering::Acquire);if context!=system_epoch{#[cfg(feature="test-fixtures")]super::diagnostics::event("system_epoch_changed",serde_json::json!({"before":system_epoch,"after":context}));system_epoch=context;edits.clear();edit_active=None;failed_copy=None;last_applied_edit=None;pending=None;cache=None;generation+=1;pool.cancel_pending();mailbox=None;let _=cx.update(|cx|{hide(&mut bee,cx);hide(&mut panel,cx);if let Some(f)=form{let _=f.update(cx,|f,w,cx|{let _=native::keep_accessible(w);f.status="系统状态已变化，未完成的剪贴板操作已取消".into();cx.notify();});}});}
+    let context=native::SYSTEM_EPOCH.load(Ordering::Acquire);if context!=system_epoch{capture.cancel(cx);#[cfg(feature="test-fixtures")]super::diagnostics::event("system_epoch_changed",serde_json::json!({"before":system_epoch,"after":context}));system_epoch=context;edits.clear();edit_active=None;failed_copy=None;last_applied_edit=None;pending=None;cache=None;generation+=1;pool.cancel_pending();mailbox=None;let _=cx.update(|cx|{hide(&mut bee,cx);hide(&mut panel,cx);if let Some(f)=form{let _=f.update(cx,|f,w,cx|{let _=native::keep_accessible(w);f.status="系统状态已变化，未完成的剪贴板操作已取消".into();cx.notify();});}});}
     let changed=native::EPOCH.load(Ordering::Acquire);
     if let Some(source)=util::current(changed){last_source=Some(source);}
     if changed!=epoch{#[cfg(feature="test-fixtures")]super::diagnostics::event("ui_epoch_changed",serde_json::json!({"before":epoch,"after":changed}));epoch=changed;quiet_at=Instant::now();pending=None;cache=None;let _=cx.update(|cx|hide(&mut bee,cx));}
 
     if cache.as_ref().is_some_and(|(s,at)|at.elapsed()>Duration::from_millis(TTL_MS)||!util::is_current(s.source)){cache=None;let _=cx.update(|cx|hide(&mut bee,cx));}
-    let t=native::triggered();if edit_active.is_none()&&edits.is_empty()&&cfg.selection_enabled&&!hotkey_requested&&!copy_requested&&pending.as_ref().is_none_or(|(_,p)|matches!(p,Purpose::Detect))&&t!=trigger&&native::quiet_since(t){trigger=t;if let Some(source)=util::current(epoch){id+=1;coordinator.request(id,source,epoch,util::cursor(),false);pending=Some((id,Purpose::Detect));}}
+    let t=native::triggered();if !capture.framing()&&edit_active.is_none()&&edits.is_empty()&&cfg.selection_enabled&&!hotkey_requested&&!copy_requested&&pending.as_ref().is_none_or(|(_,p)|matches!(p,Purpose::Detect))&&t!=trigger&&native::quiet_since(t){trigger=t;if let Some(source)=util::current(epoch){id+=1;coordinator.request(id,source,epoch,util::cursor(),false);pending=Some((id,Purpose::Detect));}}
     while let Ok(event)=erx.try_recv(){match event{
      Event::Guide=>{let _=tx.try_send(Command::OpenGuide);},
      Event::Settings|Event::About=>{settings_from_guide=false;let about=matches!(event,Event::About);let info=format!("BeeK {} · Windows x64 · helper {} · {}",env!("CARGO_PKG_VERSION"),env!("BEEK_BUILD_ID").get(..12).unwrap_or("unknown"),coordinator.snapshot());let _=cx.update(|cx|{hide(&mut bee,cx);let active=form.and_then(|f|f.update(cx,|f,w,cx|{f.guide_mode=false;w.resize(size(px(720.),px(780.)));w.set_window_title(tr("BeeK 设置"));for field in &f.fields{field.update(cx,|field,cx|field.set_compact(false,cx));}cx.notify();native::activate(w)}).ok());if active.is_none(){form=open_form(cx,tx.clone(),cfg.clone(),if about{info.clone()}else{last_settings_status.clone().unwrap_or_default()});}if about{if let Some(f)=form{let _=f.update(cx,|f,_,cx|{f.status=info;cx.notify();});}}});},
@@ -1633,6 +1656,7 @@ pub fn run() -> Result<(), String> {
      Event::Restore=>coordinator.restore(),Event::Quit=>{super::lifecycle::exit_deadline();let _=cx.update(|cx|cx.quit());return;},
      Event::Restart=>{if let Err(e)=instance.restart(){let _=cx.update(|cx|if let Some(f)=form{let _=f.update(cx,|s,_,cx|{s.status=e;cx.notify();});});}},
      Event::Hotkey=>{hotkey_requested=true;quiet_at=Instant::now();},
+     Event::Screenshot=>{pending=None;cache=None;generation+=1;pool.cancel_pending();mailbox=None;let _=cx.update(|cx|{hide(&mut bee,cx);hide(&mut panel,cx);});capture.begin(cx);},
      Event::ClipboardChanged=>{copy_requested=true;quiet_at=Instant::now();},
      Event::Clipboard=>{
       if let Some(source)=util::current(epoch).or(last_source).or_else(||util::source(unsafe{windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow()},epoch)){id+=1;let auto=matches!(event,Event::ClipboardChanged);if auto{coordinator.request(id,source,epoch,util::cursor(),true);}else{coordinator.explicit_clipboard(id,source,epoch);}pending=Some((id,Purpose::Clipboard(auto)));}
@@ -1736,13 +1760,14 @@ pub fn run() -> Result<(), String> {
      Command::Drag(at)=>{if let Some(p)=panel{let mut origin=None;let _=p.update(cx,|p,w,_|{if !p.snapshot{if let Ok(h)=native::hwnd(w){let mut rect=windows::Win32::Foundation::RECT::default();if unsafe{windows::Win32::UI::WindowsAndMessaging::GetWindowRect(h,&mut rect)}.is_ok(){origin=Some([rect.left,rect.top]);}}}});if let Some(origin)=origin{dragging=Some((at,origin));}}},_=>{}
     }}
     if edit_active.is_none(){if let Some((field,intent))=edits.pop_front(){
-     let source=form.and_then(|f|f.update(cx,|_,w,_|native::hwnd(w).ok().and_then(|h|util::source(h,epoch))).ok().flatten());
+     let source=capture.editor_hwnd(&field,cx).and_then(|h|util::source(h,epoch))
+       .or_else(||form.and_then(|f|f.update(cx,|_,w,_|native::hwnd(w).ok().and_then(|h|util::source(h,epoch))).ok().flatten()));
      if let Some(source)=source{id+=1;match &intent{ClipboardIntent::Paste{sequence,..}=>coordinator.paste(id,source,epoch,*sequence),ClipboardIntent::Copy{text,sequence,..}=>coordinator.copy(id,source,epoch,text.clone(),*sequence)}edit_active=Some((id,field,intent));}else{edits.clear();let message="设置窗口已不可用，未完成的输入操作已取消".to_owned();last_settings_status=Some(message.clone());let _=cx.update(|cx|if let Some(f)=form{let _=f.update(cx,|f,_,cx|{f.status=message;cx.notify();});});}
     }}
     while let Ok(message)=bg_rx.try_recv(){match message{
      Background::Saved(result,warning,origin)=>{
       saving=false;let committed=result.is_ok();
-      let status=match result{Ok(saved)=>{cfg=saved;config_valid=true;pool.configure_cache(cfg.translation_cache);localization::configure(cfg.ui_language,&super::util::system_language());generation+=1;guide_generation+=1;guide_pending=false;guide_mailbox=None;pool.cancel_pending();mailbox=None;let _=cx.update(|cx|{hide(&mut bee,cx);hide(&mut panel,cx);});_desktop.configure(cfg.hotkey_enabled,&cfg.hotkey,cfg.copy_to_popup);warning.unwrap_or_else(||"已保存".into())},Err(e)=>e};
+      let status=match result{Ok(saved)=>{capture.cancel(cx);cfg=saved;config_valid=true;pool.configure_cache(cfg.translation_cache);localization::configure(cfg.ui_language,&super::util::system_language());generation+=1;guide_generation+=1;guide_pending=false;guide_mailbox=None;pool.cancel_pending();mailbox=None;let _=cx.update(|cx|{hide(&mut bee,cx);hide(&mut panel,cx);});_desktop.configure(cfg.hotkey_enabled,&cfg.hotkey,&cfg.screenshot_hotkey,cfg.copy_to_popup);warning.unwrap_or_else(||"已保存".into())},Err(e)=>e};
       last_settings_status=Some(status.clone());let editing=edit_active.is_some()||!edits.is_empty();let mut close_service=false;
       let _=cx.update(|cx|{
        if let Some(f)=form{let _=f.update(cx,|f,_,cx|{
@@ -1767,6 +1792,7 @@ pub fn run() -> Result<(), String> {
     if let Some((g,m))=&guide_mailbox{if *g==guide_generation{let progress=std::mem::replace(&mut *m.lock().unwrap(),Progress::Idle);if let Progress::Done(result)=progress{let _=cx.update(|cx|if let Some(g)=guide{let _=g.update(cx,|g,_,cx|g.finish_trial(result,false,cx));});guide_mailbox=None;}}}
     if let Some(status)=super::integration::update_result(){last_settings_status=Some(status.clone());let _=cx.update(|cx|if let Some(f)=form{let _=f.update(cx,|f,_,cx|{f.status=status;cx.notify();});});}
     if !native::HOTKEY_OK.load(Ordering::Acquire){let _=cx.update(|cx|if let Some(f)=form{let _=f.update(cx,|f,_,cx|{if !f.guide_mode&&!f.status.contains("快捷键"){f.status="全局快捷键注册失败（冲突或格式无效），请修改后保存".into();cx.notify();}});});}
+    else if !native::SCREENSHOT_HOTKEY_OK.load(Ordering::Acquire){let _=cx.update(|cx|if let Some(f)=form{let _=f.update(cx,|f,_,cx|{if !f.guide_mode&&!f.status.contains("快捷键"){f.status="截图快捷键注册失败，可改键或使用托盘菜单".into();cx.notify();}});});}
     let mut completed=false;
     if let Some((g,m))=&mailbox{if *g==generation{let progress=std::mem::replace(&mut *m.lock().unwrap(),Progress::Idle);completed=matches!(progress,Progress::Done(_));if !matches!(progress,Progress::Idle){let _=cx.update(|cx|if let Some(p)=panel{let _=p.update(cx,|p,_,cx|{match progress{Progress::Idle=>{},Progress::Loading=>{p.status="正在翻译…".into();},Progress::Queued=>{p.status="等待前面的实际请求结束…".into();},Progress::Text(text)=>{p.status="正在翻译…".into();p.body=text;},Progress::Done(Ok(text))=>{p.active=false;p.error=false;p.body=text;p.status="完成".into();},Progress::Done(Err(e))=>{p.active=false;p.error=true;p.status=e;}}cx.notify();});});}}}
     if completed{#[cfg(feature="test-fixtures")]super::diagnostics::event("translation_completed",serde_json::json!({"generation":generation}));mailbox=None;}

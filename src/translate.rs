@@ -90,6 +90,13 @@ impl TranslationRequest {
 
     pub fn is_dictionary(&self) -> bool { self.dictionary }
 
+    pub(crate) fn into_capture_request(self) -> beek::core::stream::Request {
+        beek::core::stream::Request {
+            generation: 0, text: self.text, key: self.key, model: self.model,
+            endpoint: self.endpoint, engine: self.engine, config: self.engine_config,
+        }
+    }
+
     pub fn cached(&self) -> Option<String> {
         let mut cache = cache().lock().unwrap_or_else(|e| e.into_inner());
         let settings = (self.cache_settings)();

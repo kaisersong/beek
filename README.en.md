@@ -18,11 +18,12 @@ Quick links: [Install](#install) · [Permissions](#permissions-macos) · [FAQ](#
   <img src="resources/screenshots/onboarding-welcome-en.png" width="960" alt="BeeK macOS welcome screen, with a translation card preview and a Get started button.">
 </p>
 
-**New in 1.1.8.** On macOS, pin a translation card and select a passage to copy. BeeK now ignores file and icon selections on both platforms. On Windows, scripts can start BeeK and check its status. [Release notes](RELEASE_NOTES.md)
+**New in 1.1.9.** Screenshot translation is available on macOS and Windows. Drag over text in an image, scan, or subtitle and release to recognize and translate it. [Release notes](RELEASE_NOTES.md)
 
 | Feature | macOS | Windows 11 (x64 and ARM64) |
 | --- | --- | --- |
 | Select text → click the bee → translate | Available | Available |
+| Select a screen region → OCR → translate | Available | Available |
 | Doubao translation and word explanations | Available | Available |
 | Onboarding, bilingual UI, eight target languages | Available | Available in 1.1.2 |
 | Multiple providers and configurable result cache | Available | Available in 1.1.2 |
@@ -37,6 +38,12 @@ On macOS, drag to select a passage in the card, then press ⌘C or click the cop
 Dictionary results move a complete pronunciation line into the header. The speaker button reads the original word. Other translations keep their first line.
 
 Drag the handle at the top to move the card. Click the pin at the bottom right to keep it visible while working in another app. Click the pin again to restore click-outside dismissal. Each new translation starts unpinned.
+
+## Screenshot translation
+
+Choose Screenshot Translation from the menu bar or tray. The menu item shows your current shortcut, which defaults to `⌥⌘X` on macOS and `Ctrl+Alt+X` on Windows. Drag over text in an image, scan, or subtitle and release to recognize and translate it automatically. The image stays on your device. Your current translation service receives the recognized text.
+
+The card shows the original above the translation. Click the pencil to correct the recognized text, or drag the top handle to move the card. The card stays in the visible screen area as its contents grow. On macOS, grant screen recording permission and use Screenshot Shortcut in the menu to change the keys. On Windows, recognition depends on the system OCR language packs, and you can change the keys in BeeK settings. Clearing the shortcut leaves the menu action available.
 
 ## Install
 

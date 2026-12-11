@@ -1,9 +1,9 @@
 mod diagnostics;
 pub mod helper;
-mod input;
+pub(crate) mod input;
 mod integration;
 mod lifecycle;
-mod native;
+pub(crate) mod native;
 mod onboarding;
 mod pair;
 mod process;
@@ -12,11 +12,17 @@ mod speech;
 mod store;
 mod text_model;
 mod ui;
-mod util;
+pub(crate) mod util;
 
 pub fn run() {
+    if crate::capture::worker_main() {
+        return;
+    }
     #[cfg(feature = "test-fixtures")]
     if std::env::args().nth(1).as_deref() == Some("--ui-preview") {
+        if util::test_profile().is_some() {
+            diagnostics::initialize();
+        }
         ui::preview(&std::env::args().nth(2).unwrap_or_else(|| "word".into()));
         return;
     }

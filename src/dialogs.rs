@@ -343,6 +343,28 @@ fn field(value: &str, placeholder: &str, frame: NSRect) -> id {
     }
 }
 
+pub fn screenshot_shortcut(current: &str) -> Option<String> {
+    let _pool=crate::macos_runtime::AutoreleasePool::new();
+    unsafe {
+        let previous=enter_dialog_context();
+        let input=field(current,"Cmd+Alt+X",NSRect::new(NSPoint::new(0.,0.),NSSize::new(320.,24.)));
+        let alert:id=msg_send![class!(NSAlert),new];
+        let _:()=msg_send![alert,setMessageText:uistr("截图快捷键")];
+        let _:()=msg_send![alert,setInformativeText:uistr("输入修饰键和一个英文字母，例如 Cmd+Alt+X。留空可停用快捷键。")];
+        let _:()=msg_send![alert,setAccessoryView:input];
+        let _:id=msg_send![alert,addButtonWithTitle:uistr("保存")];
+        let _:id=msg_send![alert,addButtonWithTitle:uistr("取消")];
+        let window:id=msg_send![alert,window];
+        let _:cocoa::base::BOOL=msg_send![window,makeFirstResponder:input];
+        let response:NSInteger=msg_send![alert,runModal];
+        let value=nsstring_value(msg_send![input,stringValue]);
+        let _:()=msg_send![alert,release];
+        let _:()=msg_send![input,release];
+        leave_dialog_context(previous);
+        (response==1000).then(||value.trim().to_owned())
+    }
+}
+
 /// 配置 Key 的对话框。返回 None 表示用户取消。
 ///
 /// 三个按钮：保存 / 取消 / 如何获取 Key…（第三个会打开 README 对应章节，

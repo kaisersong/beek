@@ -8,6 +8,25 @@
 use gpui::*;
 use std::sync::{Arc, OnceLock};
 
+pub fn footer_brand(cx: &App, color: Rgba) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .text_xs()
+        .text_color(color)
+        .child(img(IconKind::Default.render_image(cx)).size(px(19.)).flex_shrink_0())
+        .child("BeeK")
+}
+
+pub fn copy_outline(copied: bool) -> Div {
+    let square = || div().absolute().size(px(8.)).border_1().rounded(px(2.));
+    div().relative().size(px(12.))
+        .child(square().left(px(4.)).top(px(0.)).border_color(rgb(0xbbbbbb)))
+        .child(square().left(px(0.)).top(px(4.)).bg(white())
+            .border_color(if copied { rgb(0x2f9e44) } else { rgb(0x888888) }))
+}
+
 /// 菜单栏 icon（36x36 @2x）。素材是纯黑 + alpha 的 template 图，
 /// 交给 AppKit 按菜单栏明暗自动着色，因此不需要深浅两套。
 pub const MENUBAR_TEMPLATE_PNG: &[u8] =

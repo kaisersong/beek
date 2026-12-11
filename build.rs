@@ -31,6 +31,7 @@ fn main() {
         PathBuf::from("resources/windows/BeeK.ico"),
     ];
     sources(Path::new("src/core"), &mut files);
+    sources(Path::new("src/capture"), &mut files);
     sources(Path::new("src/platform/windows"), &mut files);
     for entry in fs::read_dir("resources/icons").unwrap() {
         let path = entry.unwrap().path();

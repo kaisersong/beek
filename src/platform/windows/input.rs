@@ -152,7 +152,13 @@ impl TextInput {
         window.show_character_palette();
     }
 
-    fn paste(&mut self, _: &Paste, _: &mut Window, cx: &mut Context<Self>) {
+    fn paste(&mut self, _: &Paste, _window: &mut Window, cx: &mut Context<Self>) {
+        #[cfg(target_os = "macos")]
+        if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+            let text = text.replace(['\n', '\r'], " ");
+            self.replace_text_in_range(None, &text, _window, cx);
+        }
+        #[cfg(windows)]
         // Clipboard providers can block. The UI asks the isolated reader and
         // applies its result only if this field and edit position are unchanged.
         cx.emit(ClipboardIntent::Paste {
@@ -167,6 +173,9 @@ impl TextInput {
             return;
         }
         if !self.selected_range.is_empty() {
+            #[cfg(target_os = "macos")]
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string(self.content[self.selected_range.clone()].to_string()));
+            #[cfg(windows)]
             cx.emit(ClipboardIntent::Copy {
                 at: std::time::Instant::now(),
                 ticket: self.revision,
@@ -179,11 +188,17 @@ impl TextInput {
             });
         }
     }
-    fn cut(&mut self, _: &Cut, _: &mut Window, cx: &mut Context<Self>) {
+    fn cut(&mut self, _: &Cut, _window: &mut Window, cx: &mut Context<Self>) {
         if self.masked {
             return;
         }
         if !self.selected_range.is_empty() {
+            #[cfg(target_os = "macos")]
+            {
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(self.content[self.selected_range.clone()].to_string()));
+                self.replace_text_in_range(None, "", _window, cx);
+            }
+            #[cfg(windows)]
             cx.emit(ClipboardIntent::Copy {
                 at: std::time::Instant::now(),
                 ticket: self.revision,
@@ -769,11 +784,17 @@ pub fn bind(cx: &mut App) {
         KeyBinding::new("right", Right, Some("TextInput")),
         KeyBinding::new("shift-left", SelectLeft, Some("TextInput")),
         KeyBinding::new("shift-right", SelectRight, Some("TextInput")),
-        KeyBinding::new("ctrl-a", SelectAll, Some("TextInput")),
-        KeyBinding::new("ctrl-v", Paste, Some("TextInput")),
-        KeyBinding::new("ctrl-c", Copy, Some("TextInput")),
-        KeyBinding::new("ctrl-x", Cut, Some("TextInput")),
         KeyBinding::new("home", Home, Some("TextInput")),
         KeyBinding::new("end", End, Some("TextInput")),
+    ]);
+    #[cfg(windows)]
+    let modifier = "ctrl";
+    #[cfg(target_os = "macos")]
+    let modifier = "cmd";
+    cx.bind_keys([
+        KeyBinding::new(&format!("{modifier}-a"), SelectAll, Some("TextInput")),
+        KeyBinding::new(&format!("{modifier}-v"), Paste, Some("TextInput")),
+        KeyBinding::new(&format!("{modifier}-c"), Copy, Some("TextInput")),
+        KeyBinding::new(&format!("{modifier}-x"), Cut, Some("TextInput")),
     ]);
 }
