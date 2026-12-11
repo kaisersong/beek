@@ -28,8 +28,7 @@ static DIAGNOSTIC_USED: AtomicBool = AtomicBool::new(false);
 
 #[cfg(target_os = "macos")]
 fn trace_geometry() -> bool {
-    std::env::var_os("BEEK_CAPTURE_GEOMETRY").is_some()
-        && !DIAGNOSTIC_USED.load(Ordering::Acquire)
+    std::env::var_os("BEEK_CAPTURE_GEOMETRY").is_some() && !DIAGNOSTIC_USED.load(Ordering::Acquire)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -49,14 +48,20 @@ impl Region {
             height: args.next()?.parse().ok()?,
             display: args.next()?.parse().ok()?,
         };
-        let valid_origin = |coordinate: f64| (i32::MIN as f64..=i32::MAX as f64).contains(&coordinate);
-        if !valid_origin(value.x) || !valid_origin(value.y)
-            || !(1. ..=10_000.).contains(&value.width) || !(1. ..=10_000.).contains(&value.height)
+        let valid_origin =
+            |coordinate: f64| (i32::MIN as f64..=i32::MAX as f64).contains(&coordinate);
+        if !valid_origin(value.x)
+            || !valid_origin(value.y)
+            || !(1. ..=10_000.).contains(&value.width)
+            || !(1. ..=10_000.).contains(&value.height)
         {
             return None;
         }
         #[cfg(windows)]
-        if [value.x, value.y, value.width, value.height].iter().any(|coordinate| coordinate.fract() != 0.) {
+        if [value.x, value.y, value.width, value.height]
+            .iter()
+            .any(|coordinate| coordinate.fract() != 0.)
+        {
             return None;
         }
         byte_count(value.width.ceil() as u32, value.height.ceil() as u32)?;
@@ -277,7 +282,10 @@ pub fn worker_main() -> bool {
             Ok(image) => {
                 #[cfg(target_os = "macos")]
                 if trace_geometry() {
-                    eprintln!("[beek-capture-trace] bitmap={}x{}", image.width, image.height);
+                    eprintln!(
+                        "[beek-capture-trace] bitmap={}x{}",
+                        image.width, image.height
+                    );
                 }
                 if image.write(&mut out).and_then(|_| out.flush()).is_err() {
                     return true;
@@ -299,7 +307,10 @@ pub fn worker_main() -> bool {
     };
     #[cfg(target_os = "macos")]
     if trace_geometry() {
-        eprintln!("[beek-capture-trace] ocr_lines={:?}", result.as_ref().ok().map(|text| text.lines().count()));
+        eprintln!(
+            "[beek-capture-trace] ocr_lines={:?}",
+            result.as_ref().ok().map(|text| text.lines().count())
+        );
     }
     let (status, value) = match result {
         Ok(text) if text.trim().is_empty() => (1, "没有识别到文字".into()),

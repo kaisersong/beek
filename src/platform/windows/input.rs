@@ -174,7 +174,9 @@ impl TextInput {
         }
         if !self.selected_range.is_empty() {
             #[cfg(target_os = "macos")]
-            cx.write_to_clipboard(gpui::ClipboardItem::new_string(self.content[self.selected_range.clone()].to_string()));
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+                self.content[self.selected_range.clone()].to_string(),
+            ));
             #[cfg(windows)]
             cx.emit(ClipboardIntent::Copy {
                 at: std::time::Instant::now(),
@@ -195,7 +197,9 @@ impl TextInput {
         if !self.selected_range.is_empty() {
             #[cfg(target_os = "macos")]
             {
-                cx.write_to_clipboard(gpui::ClipboardItem::new_string(self.content[self.selected_range.clone()].to_string()));
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+                    self.content[self.selected_range.clone()].to_string(),
+                ));
                 self.replace_text_in_range(None, "", _window, cx);
             }
             #[cfg(windows)]

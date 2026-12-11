@@ -93,12 +93,22 @@ fn backing_scale(id: u32, bounds: CGRect) -> [f64; 2] {
     let display = CGDisplay::new(id);
     // CGDisplayPixelsWide/High can report the logical size for HiDPI modes.
     // The current mode exposes the backing raster used for screen capture.
-    let (width, height) = display.display_mode()
+    let (width, height) = display
+        .display_mode()
         .map(|mode| (mode.pixel_width(), mode.pixel_height()))
         .filter(|&(width, height)| width > 0 && height > 0)
         .unwrap_or_else(|| (display.pixels_wide(), display.pixels_high()));
-    [width as f64 / bounds.size.width, height as f64 / bounds.size.height]
-        .map(|scale| if scale.is_finite() && scale > 0. { scale } else { 1. })
+    [
+        width as f64 / bounds.size.width,
+        height as f64 / bounds.size.height,
+    ]
+    .map(|scale| {
+        if scale.is_finite() && scale > 0. {
+            scale
+        } else {
+            1.
+        }
+    })
 }
 
 unsafe fn appkit_window(window: &Window) -> Option<*mut Object> {
@@ -118,7 +128,9 @@ pub fn fixture_drag(
     use cocoa::foundation::NSPoint;
     let height = f64::from(f32::from(window.viewport_size().height));
     let handle = HasWindowHandle::window_handle(window).unwrap();
-    let RawWindowHandle::AppKit(appkit) = handle.as_raw() else { unreachable!() };
+    let RawWindowHandle::AppKit(appkit) = handle.as_raw() else {
+        unreachable!()
+    };
     let view = unsafe { StrongPtr::retain(appkit.ns_view.as_ptr().cast::<Object>()) };
     let native = unsafe { appkit_window(window).unwrap() };
     let number: isize = unsafe { msg_send![native, windowNumber] };
@@ -189,11 +201,18 @@ pub fn work_area(at: [f64; 2]) -> Option<Rect> {
             w: frame.size.width,
             h: frame.size.height,
         };
-        let frames: Vec<_> = (0..count).map(|index| {
-            let screen: *mut Object = msg_send![screens, objectAtIndex:index];
-            in_screen_coordinates(msg_send![screen, frame])
-        }).collect();
-        let anchor = Rect { x: at[0], y: at[1], w: 0., h: 0. };
+        let frames: Vec<_> = (0..count)
+            .map(|index| {
+                let screen: *mut Object = msg_send![screens, objectAtIndex:index];
+                in_screen_coordinates(msg_send![screen, frame])
+            })
+            .collect();
+        let anchor = Rect {
+            x: at[0],
+            y: at[1],
+            w: 0.,
+            h: 0.,
+        };
         let index = crate::core::display_geometry::screen_for(&frames, anchor)?;
         let screen: *mut Object = msg_send![screens, objectAtIndex:index];
         Some(in_screen_coordinates(msg_send![screen, visibleFrame]))
@@ -302,8 +321,8 @@ pub struct Shortcut {
 }
 impl Shortcut {
     const ANSI: [u32; 26] = [
-        0, 11, 8, 2, 14, 3, 5, 4, 34, 38, 40, 37, 46, 45, 31, 35, 12, 15, 1, 17, 32, 9,
-        13, 7, 16, 6,
+        0, 11, 8, 2, 14, 3, 5, 4, 34, 38, 40, 37, 46, 45, 31, 35, 12, 15, 1, 17, 32, 9, 13, 7, 16,
+        6,
     ];
 
     pub fn parse(text: &str) -> Option<(u32, u32)> {
@@ -372,7 +391,8 @@ impl Shortcut {
 
     fn format_label(key: u32, modifiers: u32) -> String {
         let mut label = String::new();
-        for (mask, symbol) in [(1 << 12, '⌃'), (1 << 11, '⌥'), (1 << 9, '⇧'), (1 << 8, '⌘')] {
+        for (mask, symbol) in [(1 << 12, '⌃'), (1 << 11, '⌥'), (1 << 9, '⇧'), (1 << 8, '⌘')]
+        {
             if modifiers & mask != 0 {
                 label.push(symbol);
             }
@@ -587,7 +607,13 @@ pub fn recognize(bitmap: &Bitmap) -> Result<String, String> {
         Ok(latin)
             if !latin.trim().is_empty()
                 && latin.chars().filter(|ch| !ch.is_whitespace()).count()
-                    >= multilingual.chars().filter(|ch| !ch.is_whitespace()).count() => latin,
+                    >= multilingual
+                        .chars()
+                        .filter(|ch| !ch.is_whitespace())
+                        .count() =>
+        {
+            latin
+        }
         _ => multilingual,
     })
 }
@@ -602,12 +628,17 @@ fn ocr_margin(bitmap: &Bitmap) -> Option<Bitmap> {
         return None;
     }
     let stride = bitmap.width as usize * 4;
-    let edges = [&bitmap.pixels[..stride], &bitmap.pixels[bitmap.pixels.len() - stride..]];
+    let edges = [
+        &bitmap.pixels[..stride],
+        &bitmap.pixels[bitmap.pixels.len() - stride..],
+    ];
     let mut colors = std::collections::HashMap::<[u8; 3], usize>::new();
     for pixel in edges.into_iter().flat_map(|edge| edge.chunks_exact(4)) {
         *colors.entry([pixel[0], pixel[1], pixel[2]]).or_default() += 1;
     }
-    let ([blue, green, red], _) = colors.into_iter().max_by_key(|&(color, count)| (count, color))?;
+    let ([blue, green, red], _) = colors
+        .into_iter()
+        .max_by_key(|&(color, count)| (count, color))?;
     let mut padded = Bitmap::new(width, height).ok()?;
     for pixel in padded.pixels.chunks_exact_mut(4) {
         pixel.copy_from_slice(&[blue, green, red, 0]);
@@ -653,7 +684,11 @@ fn ocr_margin_preserves_the_selected_pixels() {
     }
 }
 
-fn recognize_pass(bitmap: &Bitmap, prefer_chinese: bool, double_scale: bool) -> Result<String, String> {
+fn recognize_pass(
+    bitmap: &Bitmap,
+    prefer_chinese: bool,
+    double_scale: bool,
+) -> Result<String, String> {
     objc::rc::autoreleasepool(|| unsafe {
         // The image and handler drop before the borrowed byte buffer.
         let provider = CGDataProvider::from_slice(&bitmap.pixels);
@@ -673,10 +708,19 @@ fn recognize_pass(bitmap: &Bitmap, prefer_chinese: bool, double_scale: bool) -> 
             let width = 2 * image.width();
             let height = 2 * image.height();
             let scaled = CGContext::create_bitmap_context(
-                None, width, height, 8, width * 4, &CGColorSpace::create_device_rgb(), BGRA,
+                None,
+                width,
+                height,
+                8,
+                width * 4,
+                &CGColorSpace::create_device_rgb(),
+                BGRA,
             );
             scaled.draw_image(
-                CGRect::new(&CGPoint::new(0., 0.), &CGSize::new(width as f64, height as f64)),
+                CGRect::new(
+                    &CGPoint::new(0., 0.),
+                    &CGSize::new(width as f64, height as f64),
+                ),
                 &image,
             );
             scaled.create_image().ok_or("无法放大截图以识别小字")?

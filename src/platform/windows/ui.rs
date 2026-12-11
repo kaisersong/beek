@@ -645,7 +645,9 @@ impl Form {
             cx.notify();
             return;
         }
-        if !cfg.screenshot_hotkey.is_empty() && native::parse_hotkey(&cfg.screenshot_hotkey).is_none() {
+        if !cfg.screenshot_hotkey.is_empty()
+            && native::parse_hotkey(&cfg.screenshot_hotkey).is_none()
+        {
             self.status = "截图快捷键格式例如 Ctrl+Alt+X，留空可停用".into();
             cx.notify();
             return;
@@ -1022,7 +1024,7 @@ fn open_form_mode(
                         "cache minutes",
                         &cfg.translation_cache.ttl_minutes.to_string(),
                     ),
-                    ("screenshot hotkey",cfg.screenshot_hotkey.as_str()),
+                    ("screenshot hotkey", cfg.screenshot_hotkey.as_str()),
                 ]
                 .into_iter()
                 .enumerate()
@@ -1543,7 +1545,7 @@ pub fn run() -> Result<(), String> {
     let (work_tx, work_rx) = mpsc::sync_channel(1);
     let mut cfg = initial;
     let startup_store = store.clone();
-    let capture_store=store.clone();
+    let capture_store = store.clone();
     std::thread::spawn(move || {
         while let Ok(work) = work_rx.recv() {
             let result = match work {

@@ -102,7 +102,12 @@ pub fn card_position(window: &Window) -> Option<[f64; 2]> {
 }
 pub fn work_area([x, y]: [f64; 2]) -> Option<Rect> {
     let area = util::work_area([x as i32, y as i32]);
-    Some(Rect { x: area.x, y: area.y, w: area.width, h: area.height })
+    Some(Rect {
+        x: area.x,
+        y: area.y,
+        w: area.width,
+        h: area.height,
+    })
 }
 pub fn move_card(window: &mut Window, x: f64, y: f64) {
     let _ = native::move_popup(window, x as i32, y as i32);

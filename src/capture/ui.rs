@@ -29,8 +29,14 @@ fn fit_card(mut frame: Rect, work: Rect, scale: f64) -> Rect {
     let margin = CARD_MARGIN * scale;
     frame.w = frame.w.min((work.w - 2. * margin).max(1.));
     frame.h = frame.h.min((work.h - 2. * margin).max(1.));
-    frame.x = frame.x.clamp(work.x + margin, (work.x + work.w - margin - frame.w).max(work.x + margin));
-    frame.y = frame.y.clamp(work.y + margin, (work.y + work.h - margin - frame.h).max(work.y + margin));
+    frame.x = frame.x.clamp(
+        work.x + margin,
+        (work.x + work.w - margin - frame.w).max(work.x + margin),
+    );
+    frame.y = frame.y.clamp(
+        work.y + margin,
+        (work.y + work.h - margin - frame.h).max(work.y + margin),
+    );
     frame
 }
 
@@ -55,10 +61,12 @@ impl Screen {
             let coordinate = f64::from(f32::from(p)) * self.scale;
             ((coordinate * density).round() / density).clamp(0., limit)
         };
-        let to_screen = |p: Point<Pixels>| [
-            snap(p.x, self.rect.w, self.pixels_per_unit[0]),
-            snap(p.y, self.rect.h, self.pixels_per_unit[1]),
-        ];
+        let to_screen = |p: Point<Pixels>| {
+            [
+                snap(p.x, self.rect.w, self.pixels_per_unit[0]),
+                snap(p.y, self.rect.h, self.pixels_per_unit[1]),
+            ]
+        };
         let [ax, ay] = to_screen(a);
         let [bx, by] = to_screen(b);
         let (width, height) = ((ax - bx).abs(), (ay - by).abs());
@@ -106,7 +114,9 @@ impl Overlay {
     }
 
     fn finish_selection(&mut self, end: Point<Pixels>, scale: f64) {
-        let Some(start) = self.start.take() else { return };
+        let Some(start) = self.start.take() else {
+            return;
+        };
         let mut screen = self.screen;
         screen.scale = scale;
         if let Some(region) = screen.selection(start, end) {
@@ -132,8 +142,13 @@ impl Render for Overlay {
                 .h(h.max(px(0.)))
                 .bg(rgba(0x171e25a0))
         };
-        let screen = Screen { scale: self.scale(window), ..self.screen };
-        let selection = self.start.and_then(|start| screen.selection(start, self.end));
+        let screen = Screen {
+            scale: self.scale(window),
+            ..self.screen
+        };
+        let selection = self
+            .start
+            .and_then(|start| screen.selection(start, self.end));
         let background = if let Some(region) = selection {
             let logical = |coordinate: f64| px((coordinate / screen.scale) as f32);
             let l = logical(region.x - screen.rect.x);
@@ -605,10 +620,17 @@ impl Render for Card {
         div()
             .on_children_prepainted(move |children, window, cx| {
                 let [x, y] = origin.unwrap_or_default();
-                let requested = Rect { x, y, w: f64::from(POPUP_W) * scale,
-                    h: f64::from(f32::from(children[0].size.height.ceil())) * scale };
+                let requested = Rect {
+                    x,
+                    y,
+                    w: f64::from(POPUP_W) * scale,
+                    h: f64::from(f32::from(children[0].size.height.ceil())) * scale,
+                };
                 let fit = work.map_or(requested, |work| fit_card(requested, work, scale));
-                let size = size(px((fit.w / scale).floor() as f32), px((fit.h / scale).floor() as f32));
+                let size = size(
+                    px((fit.w / scale).floor() as f32),
+                    px((fit.h / scale).floor() as f32),
+                );
                 let current = window.viewport_size();
                 if (current.width - size.width).abs() > px(0.5)
                     || (current.height - size.height).abs() > px(0.5)
@@ -831,21 +853,23 @@ impl Session {
         };
         let at = self
             .region
-            .map(|r| {
-                [
-                    r.x + r.width,
-                    r.y + r.height,
-                ]
-            })
+            .map(|r| [r.x + r.width, r.y + r.height])
             .unwrap_or_else(native::cursor);
-        let center = [screen.rect.x + screen.rect.w / 2., screen.rect.y + screen.rect.h / 2.];
+        let center = [
+            screen.rect.x + screen.rect.w / 2.,
+            screen.rect.y + screen.rect.h / 2.,
+        ];
         let work = native::work_area(center).unwrap_or(screen.rect);
-        let initial = fit_card(Rect {
-            x: at[0] + CARD_MARGIN * screen.scale,
-            y: at[1] + CARD_MARGIN * screen.scale,
-            w: f64::from(POPUP_W) * screen.scale,
-            h: f64::from(INITIAL_CARD_HEIGHT) * screen.scale,
-        }, work, screen.scale);
+        let initial = fit_card(
+            Rect {
+                x: at[0] + CARD_MARGIN * screen.scale,
+                y: at[1] + CARD_MARGIN * screen.scale,
+                w: f64::from(POPUP_W) * screen.scale,
+                h: f64::from(INITIAL_CARD_HEIGHT) * screen.scale,
+            },
+            work,
+            screen.scale,
+        );
         let bounds = Rect {
             w: initial.w / screen.scale,
             h: initial.h / screen.scale,
@@ -1267,45 +1291,85 @@ async fn capture_fixture(cx: &mut AsyncApp, session: &mut Session) {
             let selected = if let Some(image) = &self.image {
                 selected.child(img(image.clone()).size_full())
             } else {
-                selected.p_2()
-                    .child(div().font_weight(FontWeight::BOLD).child("Native capture heading"))
-                    .child(div().text_sm().child("The complete middle paragraph must be recognized."))
-                    .child(div().text_sm().child("The final sentence must also be included."))
+                selected
+                    .p_2()
+                    .child(
+                        div()
+                            .font_weight(FontWeight::BOLD)
+                            .child("Native capture heading"),
+                    )
+                    .child(
+                        div()
+                            .text_sm()
+                            .child("The complete middle paragraph must be recognized."),
+                    )
+                    .child(
+                        div()
+                            .text_sm()
+                            .child("The final sentence must also be included."),
+                    )
             };
-            div().size_full().bg(rgb(0x141d2e)).text_color(white())
+            div()
+                .size_full()
+                .bg(rgb(0x141d2e))
+                .text_color(white())
                 .child(selected)
                 .child(div().child("Outside fixture sentinel"))
         }
     }
-    let fixture_image = std::env::var_os("BEEK_CAPTURE_FIXTURE_IMAGE").map(std::path::PathBuf::from);
+    let fixture_image =
+        std::env::var_os("BEEK_CAPTURE_FIXTURE_IMAGE").map(std::path::PathBuf::from);
     let markers = if fixture_image.is_some() {
         ["main branch", "force pushing", "documentation"]
     } else {
-        ["native capture heading", "complete middle paragraph", "final sentence"]
+        [
+            "native capture heading",
+            "complete middle paragraph",
+            "final sentence",
+        ]
     };
-    let (width, height) = if fixture_image.is_some() { (533., 57.) } else { (540., 100.) };
+    let (width, height) = if fixture_image.is_some() {
+        (533., 57.)
+    } else {
+        (540., 100.)
+    };
     let screen = native::screen().unwrap();
-    let window = cx.update(|app| app.open_window(
-        WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                Point::default(), size(px(width), px(height + 32.)),
-            ))),
-            titlebar: None,
-            kind: WindowKind::PopUp,
-            focus: false,
-            show: false,
-            ..Default::default()
-        },
-        |_, cx| cx.new(|_| Fixture { image: fixture_image, selected_height: height }),
-    )).unwrap().unwrap();
+    let window = cx
+        .update(|app| {
+            app.open_window(
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                        Point::default(),
+                        size(px(width), px(height + 32.)),
+                    ))),
+                    titlebar: None,
+                    kind: WindowKind::PopUp,
+                    focus: false,
+                    show: false,
+                    ..Default::default()
+                },
+                |_, cx| {
+                    cx.new(|_| Fixture {
+                        image: fixture_image,
+                        selected_height: height,
+                    })
+                },
+            )
+        })
+        .unwrap()
+        .unwrap();
     let rect = Rect {
-        x: screen.rect.x + 72., y: screen.rect.y + 96.,
-        w: f64::from(width), h: f64::from(height + 32.),
+        x: screen.rect.x + 72.,
+        y: screen.rect.y + 96.,
+        w: f64::from(width),
+        h: f64::from(height + 32.),
     };
-    let position = window.update(cx, |_, window, _| {
-        native::place(window, rect, false).unwrap();
-        native::card_position(window).unwrap()
-    }).unwrap();
+    let position = window
+        .update(cx, |_, window, _| {
+            native::place(window, rect, false).unwrap();
+            native::card_position(window).unwrap()
+        })
+        .unwrap();
     let [x, y] = [position[0] - screen.rect.x, position[1] - screen.rect.y]
         .map(|coordinate| px(coordinate as f32));
     let inset = 1. / screen.pixels_per_unit[0];
@@ -1313,61 +1377,99 @@ async fn capture_fixture(cx: &mut AsyncApp, session: &mut Session) {
     let end = point(x + px(width), y + px(height));
     session.begin(cx);
     let (overlay, _) = session.overlay.expect("selection overlay did not open");
-    cx.background_executor().timer(Duration::from_millis(450)).await;
-    let drag = AnyWindowHandle::from(overlay).update(cx, |_, window, cx| {
-        window.draw(cx).clear();
-        native::fixture_drag(window, start, end)
-    }).unwrap();
+    cx.background_executor()
+        .timer(Duration::from_millis(450))
+        .await;
+    let drag = AnyWindowHandle::from(overlay)
+        .update(cx, |_, window, cx| {
+            window.draw(cx).clear();
+            native::fixture_drag(window, start, end)
+        })
+        .unwrap();
     drag();
     let tick = |session: &mut Session, cx: &mut AsyncApp| {
-        session.tick(cx, |_| || Err("fixture: no translation request".into()), |_| {});
+        session.tick(
+            cx,
+            |_| || Err("fixture: no translation request".into()),
+            |_| {},
+        );
     };
     tick(session, cx);
     let selection = session.region.expect("drag did not select a region");
     assert!((selection.x - position[0] - inset).abs() < 0.01);
     assert!((selection.y - position[1]).abs() < 1.);
-    assert_eq!((selection.width, selection.height), (f64::from(width) - inset, f64::from(height)));
+    assert_eq!(
+        (selection.width, selection.height),
+        (f64::from(width) - inset, f64::from(height))
+    );
     let deadline = Instant::now() + Duration::from_secs(11);
     let text = loop {
         tick(session, cx);
         if let Some(card) = session.card {
-            let text = card.update(cx, |view, _, _| view.source.to_lowercase()).unwrap();
+            let text = card
+                .update(cx, |view, _, _| view.source.to_lowercase())
+                .unwrap();
             if !text.is_empty() {
                 break text;
             }
         }
         assert!(Instant::now() < deadline, "drag-to-OCR timed out");
-        cx.background_executor().timer(Duration::from_millis(25)).await;
+        cx.background_executor()
+            .timer(Duration::from_millis(25))
+            .await;
     };
-    window.update(cx, |_, window, _| window.remove_window()).unwrap();
+    window
+        .update(cx, |_, window, _| window.remove_window())
+        .unwrap();
     for expected in markers {
         assert!(text.contains(expected), "native capture missed {expected}");
     }
-    assert!(!text.contains("sentinel"), "capture included the line below the selection");
+    assert!(
+        !text.contains("sentinel"),
+        "capture included the line below the selection"
+    );
     session.mailbox = Some(Arc::new(std::sync::Mutex::new(Progress::Done(Ok(
         "可见的译文测试结果".into(),
     )))));
     tick(session, cx);
-    cx.background_executor().timer(Duration::from_millis(450)).await;
-    let sample = session.card.unwrap().update(cx, |view, window, _| {
-        let [x, y] = native::card_position(window).unwrap();
-        let target = view.translation_scroll.bounds();
-        assert!(target.bottom() < window.viewport_size().height);
-        assert!(target.bottom() > px(INITIAL_CARD_HEIGHT));
-        Region {
-            x: (x + f64::from(f32::from(target.right())) - 20.).round(),
-            y: (y + f64::from(f32::from(target.center().y)) - 4.).round(),
-            width: 8., height: 8., display: screen.id,
-        }
-    }).unwrap();
-    let pixels = cx.background_executor().spawn(async move { native::capture(sample) })
-        .await.unwrap().pixels;
-    let green = pixels.chunks_exact(4).filter(|pixel| {
-        (i16::from(pixel[0]) - 236).abs() <= 5
-            && (i16::from(pixel[1]) - 245).abs() <= 5
-            && (i16::from(pixel[2]) - 242).abs() <= 5
-    }).count();
-    assert!(green > pixels.len() / 8, "the translated panel did not draw below the original viewport");
+    cx.background_executor()
+        .timer(Duration::from_millis(450))
+        .await;
+    let sample = session
+        .card
+        .unwrap()
+        .update(cx, |view, window, _| {
+            let [x, y] = native::card_position(window).unwrap();
+            let target = view.translation_scroll.bounds();
+            assert!(target.bottom() < window.viewport_size().height);
+            assert!(target.bottom() > px(INITIAL_CARD_HEIGHT));
+            Region {
+                x: (x + f64::from(f32::from(target.right())) - 20.).round(),
+                y: (y + f64::from(f32::from(target.center().y)) - 4.).round(),
+                width: 8.,
+                height: 8.,
+                display: screen.id,
+            }
+        })
+        .unwrap();
+    let pixels = cx
+        .background_executor()
+        .spawn(async move { native::capture(sample) })
+        .await
+        .unwrap()
+        .pixels;
+    let green = pixels
+        .chunks_exact(4)
+        .filter(|pixel| {
+            (i16::from(pixel[0]) - 236).abs() <= 5
+                && (i16::from(pixel[1]) - 245).abs() <= 5
+                && (i16::from(pixel[2]) - 242).abs() <= 5
+        })
+        .count();
+    assert!(
+        green > pixels.len() / 8,
+        "the translated panel did not draw below the original viewport"
+    );
     session.cancel(cx);
     eprintln!("[beek-capture-region] PASS appkit_drag=true heading=true body=true last_line=true outside_excluded=true translation_painted=true");
 }
@@ -1380,14 +1482,31 @@ mod tests {
 
     #[test]
     fn a_growing_card_stays_in_the_work_area() {
-        let work = Rect { x: -1200., y: -80., w: 1150., h: 680. };
-        let initial = Rect { x: -470., y: 440., w: 380., h: 144. };
+        let work = Rect {
+            x: -1200.,
+            y: -80.,
+            w: 1150.,
+            h: 680.,
+        };
+        let initial = Rect {
+            x: -470.,
+            y: 440.,
+            w: 380.,
+            h: 144.,
+        };
         assert_eq!(fit_card(initial, work, 1.), initial);
         let grown = fit_card(Rect { h: 529., ..initial }, work, 1.);
         assert_eq!((grown.x, grown.y, grown.y + grown.h), (-470., 63., 592.));
-        let tiny = Rect { w: 320., h: 280., ..work };
+        let tiny = Rect {
+            w: 320.,
+            h: 280.,
+            ..work
+        };
         let fitted = fit_card(grown, tiny, 1.);
-        assert_eq!((fitted.x, fitted.y, fitted.w, fitted.h), (-1192., -72., 304., 264.));
+        assert_eq!(
+            (fitted.x, fitted.y, fitted.w, fitted.h),
+            (-1192., -72., 304., 264.)
+        );
     }
 
     #[test]
@@ -1424,12 +1543,22 @@ mod tests {
     #[test]
     fn retina_selection_keeps_half_point_edges() {
         let screen = Screen {
-            rect: Rect { x: 0., y: -200., w: 1440., h: 900. },
+            rect: Rect {
+                x: 0.,
+                y: -200.,
+                w: 1440.,
+                h: 900.,
+            },
             id: 7,
             scale: 1.,
             pixels_per_unit: [2., 2.],
         };
-        let region = screen.selection(point(px(20.6), px(32.6)), point(px(120.9), px(96.35))).unwrap();
-        assert_eq!((region.x, region.y, region.width, region.height), (20.5, -167.5, 100.5, 64.));
+        let region = screen
+            .selection(point(px(20.6), px(32.6)), point(px(120.9), px(96.35)))
+            .unwrap();
+        assert_eq!(
+            (region.x, region.y, region.width, region.height),
+            (20.5, -167.5, 100.5, 64.)
+        );
     }
 }

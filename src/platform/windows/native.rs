@@ -626,7 +626,12 @@ pub fn parse_hotkey(text: &str) -> Option<(HOT_KEY_MODIFIERS, u32)> {
 fn hotkey_caption(text: &str) -> Option<String> {
     let (modifiers, key) = parse_hotkey(text)?;
     let mut caption = String::new();
-    for (mask, label) in [(MOD_CONTROL, "Ctrl+"), (MOD_ALT, "Alt+"), (MOD_SHIFT, "Shift+"), (MOD_WIN, "Win+")] {
+    for (mask, label) in [
+        (MOD_CONTROL, "Ctrl+"),
+        (MOD_ALT, "Alt+"),
+        (MOD_SHIFT, "Shift+"),
+        (MOD_WIN, "Win+"),
+    ] {
         if modifiers.0 & mask.0 != 0 {
             caption.push_str(label);
         }
@@ -638,7 +643,10 @@ fn hotkey_caption(text: &str) -> Option<String> {
 #[cfg(test)]
 #[test]
 fn screenshot_shortcut_caption_is_normalized() {
-    assert_eq!(hotkey_caption("alt + x + ctrl").as_deref(), Some("Ctrl+Alt+X"));
+    assert_eq!(
+        hotkey_caption("alt + x + ctrl").as_deref(),
+        Some("Ctrl+Alt+X")
+    );
     assert_eq!(hotkey_caption(""), None);
 }
 unsafe extern "system" fn procedure(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
@@ -666,10 +674,14 @@ unsafe extern "system" fn procedure(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LR
                         let _ = AppendMenuW(menu, MF_STRING, i + 1, PCWSTR(label.as_ptr()));
                     }
                     let title = crate::core::localization::tr("截图翻译…");
-                    let shortcut = SCREENSHOT_HOTKEY_OK.load(Ordering::Acquire)
+                    let shortcut = SCREENSHOT_HOTKEY_OK
+                        .load(Ordering::Acquire)
                         .then(|| hotkey_caption(&SCREENSHOT_HOTKEY.get().unwrap().lock().unwrap()))
                         .flatten();
-                    let label = util::wide(&shortcut.map_or_else(|| title.to_owned(), |keys| format!("{title}\t{keys}")));
+                    let label = util::wide(
+                        &shortcut
+                            .map_or_else(|| title.to_owned(), |keys| format!("{title}\t{keys}")),
+                    );
                     let _ = AppendMenuW(menu, MF_STRING, 9, PCWSTR(label.as_ptr()));
                     let p = util::cursor();
                     let _ = SetForegroundWindow(h);
