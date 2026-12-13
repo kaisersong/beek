@@ -2,17 +2,19 @@
 
 世界很大，理解很轻。
 
-在其他应用里选中文字，点一下小蜜蜂，译文就在身边。支持 macOS 和 Windows 11（x64 和 ARM64）。
+在其他应用里选中文字，点一下小蜜蜂，译文就在身边。遇到无法选中的文字，也可以框选屏幕区域翻译。支持 macOS（Apple 芯片）和 Windows 11（x64、ARM64 预览版）。
 
 BeeK 使用 **Rust + GPUI** 开发：Rust 实现取词、翻译与后台逻辑，GPUI 绘制蜜蜂按钮和翻译卡片，并通过各平台原生 API 接入系统功能。
+
+感谢 Zed 团队将 BeeK 收录到 [Awesome GPUI](https://zed-industries.github.io/awesome-gpui/)！[查看收录 PR #498](https://github.com/zed-industries/awesome-gpui/pull/498)。
 
 [English](README.en.md)
 
 [![最新版本](https://img.shields.io/github/v/release/kaisersong/beek?label=%E6%9C%80%E6%96%B0%E7%89%88)](https://github.com/kaisersong/beek/releases/latest)
 
-**[下载 macOS 版](https://github.com/kaisersong/beek/releases/latest/download/BeeK.dmg)** · **[Windows x64 安装包](https://github.com/kaisersong/beek/releases/latest/download/BeeK-windows-x64-setup.exe)** · **[Windows ARM64 安装包](https://github.com/kaisersong/beek/releases/latest/download/BeeK-windows-arm64-setup.exe)** · [所有版本](https://github.com/kaisersong/beek/releases)
+**[下载 macOS 版（Apple 芯片）](https://github.com/kaisersong/beek/releases/latest/download/BeeK.dmg)** · **[Windows x64 安装包](https://github.com/kaisersong/beek/releases/latest/download/BeeK-windows-x64-setup.exe)** · **[Windows ARM64 安装包](https://github.com/kaisersong/beek/releases/latest/download/BeeK-windows-arm64-setup.exe)** · [所有版本](https://github.com/kaisersong/beek/releases)
 
-快速跳转：[安装](#安装) · [授予权限](#授予权限macos) · [获取 API Key](#获取-api-key) · [常见问题](#常见问题)
+快速跳转：[安装](#安装) · [截图翻译](#截图翻译) · [授予权限](#授予权限macos) · [获取 API Key](#获取-api-key) · [常见问题](#常见问题)
 
 <p align="center">
   <img src="resources/screenshots/onboarding-welcome-zh.png" width="960" alt="BeeK macOS 欢迎页：世界很大，理解很轻。右侧展示划词翻译卡片，左下方为开始体验按钮。">
@@ -25,17 +27,17 @@ BeeK 使用 **Rust + GPUI** 开发：Rust 实现取词、翻译与后台逻辑�
 | 选中文字 → 点击蜜蜂 → 翻译 | 支持 | 支持 |
 | 框选屏幕区域 → OCR → 翻译 | 支持 | 支持 |
 | 豆包翻译、单词详解 | 支持 | 支持 |
-| 使用引导、中英文界面、8 种目标语言 | 支持 | 支持（1.1.2） |
-| 多翻译服务、近期结果缓存及设置 | 支持 | 支持（1.1.2） |
+| 使用引导、中英文界面、8 种目标语言 | 支持 | 支持 |
+| 多翻译服务、近期结果缓存及设置 | 支持 | 支持 |
 | 分发 | Developer ID 签名并公证 | 未签名公开预览 |
 
 Windows 的安装步骤与 SmartScreen 提示处理见下方[安装](#安装)；更多细节见 [Windows 安装与使用说明](packaging/windows/README-WINDOWS.txt)。
 
-## Windows 使用（1.1.2）
+## Windows 使用
 
 首次打开使用与 macOS 同一视觉布局的四步引导：欢迎 → 体验划词 → 连接翻译服务 → 试译并开始使用。使用同一云海背景和品牌图标，可随时返回上一步或从设置 / 托盘重开。在引导中保存服务后自动回到试译页。默认百度公共服务免 Key，也可切换豆包 / OpenAI 兼容、Azure、个人百度 Key、Google、MyMemory 或本地 LibreTranslate / Argos；各服务的配置和凭据独立保留。界面支持跟随系统、简体中文和 English；翻译目标支持 8 种语言。保存后生效，`Ctrl+S` 可快速保存；“点击试译”发送固定公开例句。
 
-缓存默认 128 条、30 分钟，仅保存在当前进程，条数或分钟设为 0 可关闭。两种百度服务不缓存。托盘可重开引导、预览剪贴板和检查更新；自动检查更新可开关，安装仍需手动完成。升级到 1.1.2 可使用上述能力；从旧版升级会保留已有服务配置与凭据。
+缓存默认 128 条、30 分钟，仅保存在当前进程，条数或分钟设为 0 可关闭。两种百度服务不缓存。托盘可重开引导、预览剪贴板和检查更新；自动检查更新可开关，安装仍需手动完成。从旧版升级会保留已有服务配置与凭据。
 
 ## 翻译卡片与复制
 
@@ -63,13 +65,13 @@ Windows 的安装步骤与 SmartScreen 提示处理见下方[安装](#安装)；
 
 ## 安装
 
-### macOS（三步）
+### macOS（Apple 芯片，三步）
 
 1. **下载**：点上面的 **[下载最新版 BeeK.dmg](https://github.com/kaisersong/beek/releases/latest/download/BeeK.dmg)**（稳定文件名，始终指向最新版）；想挑特定版本就去 [Releases](https://github.com/kaisersong/beek/releases) 下对应的 **`BeeK-v<版本>.dmg`**。
 2. **安装**：双击挂载 dmg，把 `BeeK` 拖到 `Applications` 快捷方式上（或拖进「应用程序」），然后卸载磁盘映像。
 3. **打开**：双击打开 BeeK 即可。官方 Release 已用 **Developer ID 签名并通过 Apple 公证**，Gatekeeper 直接放行——**不需要右键 → 打开，也不需要任何终端命令**。首次启动会进入四步引导，最后一步带你开启辅助功能并试译（详见下一节[授予权限](#授予权限macos)）。
 
-可选校验：每个资产都配了 `.sha256`，下载后运行 `shasum -a 256 -c BeeK-v<版本>.dmg.sha256`。
+可选校验：默认下载的 `BeeK.dmg` 可用 `shasum -a 256 BeeK.dmg` 计算 SHA-256，再与同一版本 [`SHA256SUMS.txt`](https://github.com/kaisersong/beek/releases/latest/download/SHA256SUMS.txt) 中的 `BeeK.dmg` 一行比对。若下载的是带版本号的 DMG，下载同名的 `.sha256`，运行 `shasum -a 256 -c BeeK-v<版本>.dmg.sha256`（将 `<版本>` 换成实际版本号）。
 旁边的 `BeeK-v<版本>.zip` 是给内置更新器用的（`检查更新…` 会按这个名字找升级包），手动安装不需要它。
 
 也可以在终端运行 `open -a BeeK` 启动已安装的应用。
@@ -102,11 +104,12 @@ sh scripts/package_app.sh
 
 ## 授予权限（macOS）
 
-BeeK 只需要 **1 项必需权限**（辅助功能），浏览器取词另有 1 项可选授权（自动化）。正常取词不截屏、不监听键盘输入，**不需要「屏幕录制」或「输入监控」权限**。Windows 无需本节操作。
+**划词翻译**需要辅助功能权限，不截屏，也不需要屏幕录制权限。**截图翻译**另需屏幕录制权限；不授权仍可划词翻译。浏览器自动化可选。Windows 无需本节操作。
 
 | 权限 | 必需？ | 用途 |
 | --- | --- | --- |
-| 辅助功能 | 必需 | 读取其他应用里选中的文字，划词后弹出小蜜蜂 |
+| 辅助功能 | 划词翻译需要 | 读取其他应用里选中的文字，划词后弹出小蜜蜂 |
+| 屏幕录制 | 仅截图翻译需要 | 捕获框选区域，在本机识别文字 |
 | 自动化（控制浏览器） | 可选 | 直接向 Safari / Chrome 等浏览器要选区，不碰剪贴板；不授权会自动走菜单拷贝 / 剪贴板兜底 |
 
 ### 第 1 项：辅助功能（必需）
@@ -328,8 +331,11 @@ Safari：确认已授权自动化（菜单「开启自动化授权（控制浏�
 **6. Windows 提示未知发布者 / SmartScreen 拦截？**
 Windows 当前为未签名公开预览：点「更多信息」→「仍要运行」，安装前可核对 Release 的 SHA256。便携版要完整解压，`beek.exe` 与 `beek-selection-host.exe` 必须同目录且同版本。Windows 不需要 macOS 那样的权限授权。
 
-**7. 选中的文字会被上传吗？**
-只有**点击小蜜蜂后**才发送翻译请求，选中本身不联网。文字发给你选择的翻译服务：百度公共服务经 BeeK 公共网关转发给百度；豆包 / Azure / Google 等用你自己的账号；LibreTranslate 完全在本机。结果缓存只存在内存里，退出 BeeK 即清空。
+**7. 翻译时哪些内容会发给服务商？**
+- **划词翻译**：选中文字不会提交翻译请求；点击小蜜蜂后才将选中的文字交给所选服务。
+- **截图翻译**：松开框选后，BeeK 在本机识别文字，并自动将识别出的文字交给所选服务。截图本身不会发送；修正原文并重译会提交修正后的文字。
+
+公共百度服务会经 BeeK 网关转发文字；豆包、Azure、Google 等使用你自己的账号。如果将 BeeK 配置为使用本机运行的翻译服务，翻译请求也可留在本机。结果缓存只存在内存里，退出 BeeK 即清空。
 
 **8. 更新后权限会丢吗？**
 官方 Release 之间更新（含内置更新器）保留 Developer ID 签名身份，辅助功能授权不丢。只有本地构建与官方包互装、或重签名后才需要重新勾选，见[授予权限](#授予权限macos)。

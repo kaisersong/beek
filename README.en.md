@@ -2,17 +2,19 @@
 
 Select text. Click the bee. Understand more.
 
-A lightweight selection translator for macOS and Windows 11 (x64 and ARM64).
+A lightweight desktop translator. Translate text where you select it, or capture a screen region when the text isn't selectable. Available for macOS (Apple silicon) and Windows 11 (x64 and ARM64 preview).
 
 Built with **Rust + GPUI**. Rust handles text selection, translation and background work; GPUI renders the bee button and translation cards, with native platform APIs providing system integration.
+
+Thanks to the Zed team for including BeeK in [Awesome GPUI](https://zed-industries.github.io/awesome-gpui/)! See [PR #498](https://github.com/zed-industries/awesome-gpui/pull/498).
 
 [简体中文](README.md)
 
 [![Latest release](https://img.shields.io/github/v/release/kaisersong/beek)](https://github.com/kaisersong/beek/releases/latest)
 
-**[Download for macOS](https://github.com/kaisersong/beek/releases/latest/download/BeeK.dmg)** · **[Windows x64 installer](https://github.com/kaisersong/beek/releases/latest/download/BeeK-windows-x64-setup.exe)** · **[Windows ARM64 installer](https://github.com/kaisersong/beek/releases/latest/download/BeeK-windows-arm64-setup.exe)** · [All releases](https://github.com/kaisersong/beek/releases)
+**[Download for macOS (Apple silicon)](https://github.com/kaisersong/beek/releases/latest/download/BeeK.dmg)** · **[Windows x64 installer](https://github.com/kaisersong/beek/releases/latest/download/BeeK-windows-x64-setup.exe)** · **[Windows ARM64 installer](https://github.com/kaisersong/beek/releases/latest/download/BeeK-windows-arm64-setup.exe)** · [All releases](https://github.com/kaisersong/beek/releases)
 
-Quick links: [Install](#install) · [Permissions](#permissions-macos) · [FAQ](#faq)
+Quick links: [Install](#install) · [Screenshot translation](#screenshot-translation) · [Permissions](#permissions-macos) · [FAQ](#faq)
 
 <p align="center">
   <img src="resources/screenshots/onboarding-welcome-en.png" width="960" alt="BeeK macOS welcome screen, with a translation card preview and a Get started button.">
@@ -25,8 +27,8 @@ Quick links: [Install](#install) · [Permissions](#permissions-macos) · [FAQ](#
 | Select text → click the bee → translate | Available | Available |
 | Select a screen region → OCR → translate | Available | Available |
 | Doubao translation and word explanations | Available | Available |
-| Onboarding, bilingual UI, eight target languages | Available | Available in 1.1.2 |
-| Multiple providers and configurable result cache | Available | Available in 1.1.2 |
+| Onboarding, bilingual UI, eight target languages | Available | Available |
+| Multiple providers and configurable result cache | Available | Available |
 | Distribution | Developer ID signed and notarized | Unsigned public preview |
 
 ## Translation cards and copying
@@ -47,13 +49,13 @@ The card shows the original above the translation. Click the pencil to correct t
 
 ## Install
 
-### macOS (3 steps)
+### macOS (Apple silicon, 3 steps)
 
 1. **Download** **[BeeK.dmg](https://github.com/kaisersong/beek/releases/latest/download/BeeK.dmg)** (stable file name, always the latest release), or pick a specific `BeeK-v<version>.dmg` from [Releases](https://github.com/kaisersong/beek/releases).
 2. **Install:** open the dmg and drag `BeeK` onto the `Applications` shortcut, then eject the disk image.
 3. **Open:** double-click BeeK. Official releases are **Developer ID signed and Apple notarized**, so Gatekeeper lets them through — **no right-click → Open and no Terminal commands are needed**. First launch opens a four-step guide that ends with enabling Accessibility and a trial translation (see [Permissions](#permissions-macos)).
 
-Optional verification: every asset ships a `.sha256` file — run `shasum -a 256 -c BeeK-v<version>.dmg.sha256`. The versioned ZIP next to the dmg is for the built-in updater, not for manual installation.
+To verify the default download, run `shasum -a 256 BeeK.dmg` and compare it with the `BeeK.dmg` entry in [`SHA256SUMS.txt`](https://github.com/kaisersong/beek/releases/latest/download/SHA256SUMS.txt) from that same release. For a versioned DMG, download its matching `.sha256` file and run `shasum -a 256 -c BeeK-v<version>.dmg.sha256`, replacing `<version>` with the release version. The versioned ZIP is for the built-in updater.
 
 To launch the installed app from Terminal, run `open -a BeeK`.
 
@@ -71,11 +73,12 @@ Windows reads selections through system UI Automation and needs no macOS-style p
 
 ## Permissions (macOS)
 
-BeeK needs **one required permission** (Accessibility) plus one optional grant (Automation) for browser selection. It does not capture the screen or log keyboard input, so **Screen Recording and Input Monitoring are not needed**. Windows needs none of this.
+**Selection translation** needs Accessibility but does not capture the screen. **Screenshot translation** additionally needs Screen Recording; you can decline it and still translate selected text. Browser Automation is optional. These macOS permissions do not apply on Windows.
 
 | Permission | Required? | Purpose |
 | --- | --- | --- |
-| Accessibility | Required | Read selected text in other apps and show the bee next to the selection |
+| Accessibility | For selection translation | Read selected text in other apps and show the bee next to the selection |
+| Screen Recording | For screenshot translation only | Capture the selected screen region for on-device text recognition |
 | Automation (control browsers) | Optional | Ask Safari / Chrome directly for the selection without touching the clipboard; without it, BeeK falls back to the app's own Copy command / clipboard |
 
 ### 1. Accessibility (required)
@@ -182,15 +185,18 @@ Expected: an unclicked button hides after five seconds; a new selection brings i
 **6. Windows shows an unknown publisher / SmartScreen prompt?**
 Windows builds are unsigned public previews: click **More info → Run anyway**, and verify the release SHA256 if you like. Extract the portable ZIP completely and keep `beek.exe` with its matching `beek-selection-host.exe`. No macOS-style permission grants are needed on Windows.
 
-**7. Is my selected text uploaded?**
-A translation request is sent only **after you click the bee**; selecting text alone never contacts the network. Text goes to the service you chose: shared Baidu via the BeeK gateway, Doubao / Azure / Google through your own account, or LibreTranslate entirely on your machine. The result cache lives in memory and is cleared when BeeK exits.
+**7. What does BeeK send for translation?**
+- **Selection translation:** Selecting text does not submit a translation request. Clicking the bee sends the selected text to your chosen service.
+- **Screenshot translation:** When you release the selection, BeeK recognizes the text on-device and automatically sends that text, not the screenshot, to your chosen service. Editing the source and translating again sends the corrected text.
+
+The shared Baidu service receives text through the BeeK gateway. Hosted services such as Doubao, Azure and Google use your own account. If you configure a translation service running on your device, the translation request can stay local too. The result cache is kept in memory and cleared when BeeK exits.
 
 **8. Will an update reset my permissions?**
 Updates between official releases (including the built-in updater) keep the Developer ID signing identity, so the Accessibility grant survives. Only switching between local builds and official packages, or re-signing, requires granting again.
 
-## Windows 1.1.2 preview
+## Windows preview
 
-Windows 1.1.2 includes the same four-step onboarding composition as macOS,
+The Windows preview includes the same four-step onboarding composition as macOS,
 using its horizon artwork, native interactive controls, service configuration and
 explicit trial translation, plus Chinese/English/system UI language,
 eight target languages, all seven translation providers and a configurable
@@ -198,4 +204,4 @@ memory cache. New users can start with free public Baidu translation; existing
 Ark settings and credentials are preserved. Each service stores its own key in
 Windows Credential Manager. Save settings with Ctrl+S; Try translation sends
 only a public sample. Automatic update checks are optional; installation remains
-manual. Upgrade to 1.1.2 for these additions; existing service settings and credentials are retained.
+manual. Updating preserves existing service settings and credentials.
