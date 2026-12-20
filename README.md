@@ -460,4 +460,4 @@ BEEK_SELFTEST=1 BEEK_DEBUG=1 ./target/release/beek
 
 ## 许可
 
-MIT License，见 [LICENSE](LICENSE)。Copyright (c) 2026 Kaiser。
+MIT + NO CLAUDE License (MITNC-1.0)，见 [LICENSE](LICENSE)。Copyright (c) 2026 Kaiser。
